@@ -32,13 +32,33 @@ Known child offsets (each holds a pointer to the respective entity object):
 
 ---
 
-## Boss Base
+## Boss Base - Current
+
+**Pointer:** `[[game.exe + 0xC3EFA8] + 0x238]` = `b` (null when no boss loaded)
+
+| Field | Address | Type | Notes |
+|-------|---------|------|-------|
+| Boss HP | `b + 0x183C` | 4 Bytes, Signed | <=0 = dead; source: AutoSplit CT |
+
+---
+
+## Boss Base - Alternate
 
 **Pointer:** `[[game.exe + 0xC3EFA8] + 0x358]` = `b` (null when no boss loaded)
 
 | Field | Address | Type | Notes |
 |-------|---------|------|-------|
 | Boss HP | `b + 0x4628` | 4 Bytes | 0 = dead; source: AutoSplit CT |
+
+---
+
+## Scene State
+
+**Pointer:** `[[game.exe + 0xB87690] + 0x50]` = scene ID (4 Bytes)
+
+| Value | Scene |
+|-------|-------|
+| 13 | Shop |
 
 ---
 
@@ -110,7 +130,7 @@ Formula: `p + 0x3A40 + item_index * 8` (stride 8, byte at base of each slot).
 
 ### Always Saturday (shop discount)
 
-- **AOB:** `48 C1 FA 17 48 8B C2 48 C1 E8 3F 48 03 D0` (CT uses AOB scan; static location is `game.exe + 0x911686`)
+- **AOB:** `48 C1 FA 17 48 8B C2 48 C1 E8 3F 48 03 D0` (CT uses AOB scan; inferred static location `game.exe + 0x911686` — **unverified**, see TODO section)
 - **Patch:** `48 33 D2 BA A9 1F 1D 6B 90 90 90 90 90 90`
 - Replaces day-of-week computation with a constant that always evaluates to Saturday.
 
@@ -159,3 +179,13 @@ Item records table: `[rdi + 0x4CF8] + item_index * 3`
 - Byte 1: purchase status flag — written by loop body at `game.exe+2354C0`
 
 The condition checks at `235374`–`235487` read progress counters at `p + 0x3B34 / 0x3B38 / 0x3B3C / 0x3B40` and compare them against thresholds from item config data. Patching each `set` to `mov al, 1` bypasses the check unconditionally.
+
+---
+
+## TODO: Unverified Addresses
+
+These addresses were inferred from disassembly context but were never explicitly verified in-game. Verify before relying on them.
+
+| Address | Claimed Purpose | Source | Status |
+|---------|----------------|--------|--------|
+| `game.exe + 0x911686` | Always Saturday (ShopDiscount) static location | Inferred from disassembly near AOB match | Unverified — CT now uses AOB scan instead |
