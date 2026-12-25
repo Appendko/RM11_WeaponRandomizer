@@ -42,7 +42,7 @@ function writeFloat(a, v) wr(a, "<f", v) end
 function writeBytes(a, ...) for i, v in ipairs({ ... }) do mem[a + i - 1] = v end end
 function getAddress() return GAME end
 local CAVE, assembled = 0x72000000, 0
-local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF",
+local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF", [0x29D7DB] = "E850F0FFFF",
   [0x270C6D] = "E88EEDFFFF", [0x270D27] = "E804D9FFFF", [0x270D38] = "E8F3D8FFFF", [0x26022E] = "E8FDE30000" }   -- the last three: charged Buster shots with Power Gear
 local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD },
   [0x247E37] = { 0x74, 0x31 }, [0x247E53] = { 0x74, 0x15 }, [0x247E5C] = { 0xC6, 0x87, 0x02, 0x38, 0x00, 0x00, 0x01 } }
@@ -946,6 +946,40 @@ end)
 test("Meteor falls from above the nearest enemy", function()
   start(5); until_roll("meteor", 0); list(11, { enemy(E1, "uEm001", 800, 60, 5), enemy(E2, "uEm002", 1500, 60, 5) })
   list(13, { shot(S1, "uShellPlBuster") }); run(0.05); local x, y = pos(S1); near(x, 800, 1); assert(y > 400); near(angle(S1), -90)
+end)
+local function flags(a, v) if v then wr(a + 0x1400, "<I4", v) end return readInteger(a + 0x1400) end
+local function meteor(slot, class, camera_y)               -- an enemy at 800/60, the screen around it, one shot
+  start(5); until_roll("meteor", slot); list(11, { enemy(E1, "uEm001", 800, 60, 5) }); list(25, { object(0x70020000, "uFreeCamera", 800, camera_y or 500) })
+  shot(S1, class); flags(S1, 0x105); list(13, { S1 }); run(0.05)
+end
+test("Meteor starts at the top of the screen", function() meteor(0, "uShellPlBuster"); near(select(2, pos(S1)), 1200, 1) end)
+test("Meteor under the top of the screen still starts above the enemy", function() meteor(0, "uShellPlBuster", -600); near(select(2, pos(S1)), 60 + 200, 1) end)
+test("Meteor falls through ceilings and platforms until it is just above the enemy, then walls count again", function()
+  for slot, class in pairs({ [0] = "uShellPlBuster", [2] = "uShellPlWe001Shot", [3] = "uShellPlWe007" }) do
+    meteor(slot, class); assert(flags(S1) == 0x101, class); run(0.1); assert(flags(S1) == 0x101, class)
+    wr(S1 + 0x54, "<f", 200); run(0.05); assert(flags(S1) == 0x105, class); wr(S1 + 0x54, "<f", 900); run(0.05); assert(flags(S1) == 0x105, class)
+  end
+end)
+test("Meteor leaves a shot alone that has no wall check", function()
+  start(5); until_roll("meteor", 0); list(11, { enemy(E1, "uEm001", 800, 60, 5) }); shot(S1, "uShellPlBuster"); flags(S1, 0x101); list(13, { S1 }); run(0.05)
+  wr(S1 + 0x54, "<f", 100); run(0.05); assert(flags(S1) == 0x101)
+end)
+test("Meteor with Bounce Ball: its own wall check waits too", function()
+  meteor(5, "uShellPlWe003"); assert(flags(S1) == 0x40000101, string.format("%X", flags(S1)))
+  wr(S1 + 0x54, "<f", 200); run(0.05); assert(flags(S1) == 0x105)
+end)
+test("Meteor bounces off a tall enemy: walls count again as soon as it goes up", function()
+  meteor(5, "uShellPlWe003"); wr(S1 + 0x54, "<f", 400); run(0.05); assert(flags(S1) == 0x40000101)
+  wr(S1 + 0x54, "<f", 440); run(0.05); assert(flags(S1) == 0x105, string.format("%X", flags(S1)))
+end)
+test("Meteor with Bounce Ball: the three balls fall next to each other", function()
+  start(5); until_roll("meteor", 5); list(11, { enemy(E1, "uEm001", 800, 60, 5) })
+  list(13, { shot(S1, "uShellPlWe003", 1, 0), shot(S2, "uShellPlWe003", 0.95, 0.3), shot(S3, "uShellPlWe003", 0.95, -0.3) }); run(0.05)
+  near((pos(S1)), 800, 1); near((pos(S2)), 890, 12); near((pos(S3)), 710, 12)
+  for _, s in ipairs({ S1, S2, S3 }) do near(angle(s), -90) end
+end)
+test("other traits keep the wall check", function()
+  start(5); until_roll("swift", 0); shot(S1, "uShellPlBuster"); flags(S1, 0x105); list(13, { S1 }); run(0.1); assert(flags(S1) == 0x105)
 end)
 test("Meteor without an enemy falls a bit ahead", function()
   start(5); until_roll("meteor", 0); list(13, { shot(S1, "uShellPlBuster", -1, 0) }); run(0.05); near((pos(S1)), -400, 1); near(angle(S1), -90)

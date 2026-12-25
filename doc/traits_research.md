@@ -316,3 +316,17 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
   Mega Man: the time ran (29.9 -> 13.4 s) and it could write weapon and charge values into it. Now only `uPl000` counts. The castle map and
   the later scenes stopped the time; the first castle cutscene itself was not seen again with the fix, only an offline test covers it.
 - Test tools only: cleared stages are the bits of `[game.exe+C3F710]+3894`; a cleared Wily stage has no boss when it is played again.
+
+## Meteor and terrain (2026-12-26, tested in the game)
+
+- **Block Dropper ignores all terrain:** the blocks start near the top of the screen and pass through ceiling, platforms and ground.
+- **Shot flag** `+1400`, value 4: the game looks for walls between the old (`+1380`) and new position (`game.exe+277D80`), then calls virtual
+  function 67: most shots vanish, Chain Blast sticks. Set at the start when byte `[shot+1410]+44` is not 0: only Chain Blast has it.
+  Buster and Acid Barrier shots never react to walls.
+- **Bounce Ball** has its own check: call at `game.exe+29D7DB` to `29C830`. The table's detour skips it while the bit 0x40000000 of `+1400` is set
+  (the table's own mark) and answers "no wall" (the constants at `B9DE30..38` in `+2A00..2A08`).
+- **Meteor now:** starts 700 above the middle of the screen (at least 200 above the enemy) and falls through everything. Walls count again
+  190 above the enemy, or as soon as the shot goes up (balls that hit a tall enemy earlier flew off through the ceiling).
+  Bounce Ball's three balls fall side by side (about 100 apart); before they fell on one line and looked like one.
+- Seen with a ceiling and a platform above the enemy: Buster, Acid Barrier, Chain Blast, Bounce Ball. Power Gear and Triple, Giant, Homing, Rocket + Meteor:
+  no errors. Fall time to an enemy in the middle: Buster about 0.3 s, Chain Blast about 1.2 s.

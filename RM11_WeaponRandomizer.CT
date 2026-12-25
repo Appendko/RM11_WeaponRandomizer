@@ -716,6 +716,20 @@ local TRIPLE_SITES = {               -- where the call is, what it calls, its by
   { 0x270C8B, 0x270390, { 0xE8, 0x00, 0xF7, 0xFF, 0xFF } },   -- Blazing Torch
   { 0x270C95, 0x270740, { 0xE8, 0xA6, 0xFA, 0xFF, 0xFF } },   -- Chain Blast
   { 0x270C6D, 0x26FA00, { 0xE8, 0x8E, 0xED, 0xFF, 0xFF } },   -- Bounce Ball (all balls of one press)
+  -- Bounce Ball looks for walls: not while the bit 0x40000000 of its flags is set (Meteor, see below); then it finds "no wall"
+  { 0x29D7DB, 0x29C830, { 0xE8, 0x50, 0xF0, 0xFF, 0xFF }, [[
+align 10
+rm11_triple_N:
+  test dword ptr [rcx+1400],40000000
+  je game.exe+TARGET
+  mov eax,[game.exe+B9DE30]
+  mov [rcx+2A00],eax
+  mov eax,[game.exe+B9DE34]
+  mov [rcx+2A04],eax
+  mov eax,[game.exe+B9DE38]
+  mov [rcx+2A08],eax
+  ret
+]] },
 }
 local TRIPLE_START = [[
 alloc(rm11_triple,1024,game.exe)
@@ -763,7 +777,7 @@ local function triple_install()
   for n, site in ipairs(TRIPLE_SITES) do
     local bytes = readBytes(base + site[1], 5, true)
     for i, b in ipairs(site[3]) do if not bytes or bytes[i] ~= b then return end end
-    code  = code .. TRIPLE_SITE:gsub("_N", "_" .. n):gsub("TARGET", string.format("%X", site[2]))
+    code  = code .. (site[4] and "label(rm11_triple_N)\n" .. site[4] or TRIPLE_SITE):gsub("_N", "_" .. n):gsub("TARGET", string.format("%X", site[2]))
     calls = calls .. string.format("game.exe+%X:\n  call rm11_triple_%d\n", site[1], n)
   end
   if autoAssemble(code .. calls) then triple_flag = getAddressSafe("rm11_triple_on") end
@@ -1333,7 +1347,15 @@ local function trait_tick()
             local d = math.sqrt((e.x - s.x) ^ 2 + (e.y - s.y) ^ 2)
             if d &lt; best then best, tx, ty = d, e.x, e.y end
           end
-          s.x, s.y = tx, ty + METEOR_UP
+          -- From the top of the screen, like Block Dropper. Ceilings and platforms do not count until it is just above the enemy.
+          local TOP, LAST = 700, 200           -- game units: middle to top of the screen; above the enemy
+          local camera = screen_camera()
+          local top = camera and readFloat(camera + 0x54)
+          s.x, s.y = tx, top and math.max(top + TOP, ty + LAST) or ty + METEOR_UP
+          if class == "uShellPlWe003" then s.x = s.x + s.dy / math.sqrt(s.dx ^ 2 + s.dy ^ 2) * 300 end   -- its three balls side by side
+          s.walls_at = ty + LAST - 10
+          s.walls = readInteger(a + 0x1400) or 0   -- flags; 4: the shot reacts to walls (most vanish, Chain Blast sticks)
+          if same_object(a) then writeInteger(a + 0x1400, s.walls &amp; ~4 | (class == "uShellPlWe003" and 0x40000000 or 0)) end
           poke(a, 0x50, s.x); poke(a, 0x54, s.y)
           s.dx, s.dy = 0, -math.sqrt(s.dx ^ 2 + s.dy ^ 2)
           turn(a, s.dx, s.dy, 0)
@@ -1341,6 +1363,14 @@ local function trait_tick()
       end
       s.life  = life
       live[a] = s
+      if s.walls then
+        local y = readFloat(a + 0x54) or s.y
+        if y &lt;= s.walls_at or y &gt; s.y + 1 then     -- Meteor is just above the enemy, or bounced off a tall one: walls count again
+          if same_object(a) then writeInteger(a + 0x1400, (readInteger(a + 0x1400) or s.walls) &amp; ~0x40000000 | s.walls &amp; 4) end
+          s.walls = nil
+        end
+        s.y = y
+      end
       if s.speed and s.speed &gt; 0 then poke(a, 0x1430, s.speed) end   -- 0: the game speeds it up itself
       if s.has.giant then grow_hit_area(a, s, GIANT_SIZE) end
       if s.has.heavy or s.has.knockback then hit_has, hit_until = s.has, now + 0.1 end
