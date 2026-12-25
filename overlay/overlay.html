@@ -59,6 +59,19 @@ body {
   filter: drop-shadow(0 1px 4px rgba(0,0,0,0.8));
 }
 
+.trait {
+  flex-shrink: 0;
+  margin-right: 12px;
+  padding: 2px 10px 4px;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  background: rgba(8,12,24,0.72);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 .weapon-name {
   font-size: 36px;
   font-weight: 700;
@@ -126,6 +139,7 @@ body {
 
   <div class="bar-active" id="barActive">
     <img class="weapon-icon" id="weaponIcon" src="0.webp" alt="">
+    <span class="trait" id="traitBadge" style="display:none"></span>
     <span class="weapon-name" id="weaponName">—</span>
     <div class="bar-sep"></div>
     <span class="gear-state state-normal" id="gearState">—</span>
@@ -139,7 +153,14 @@ body {
 </div>
 
 <script>
-var MAX_MS      = 10000;
+// Weapon traits (same ids as in lua/rm11.lua)
+var TRAITS = {
+  giant:  { color: '#ffce45', en: 'Giant',  ja: 'ジャイアント', zh: '巨大' },
+  wild:   { color: '#ff86cf', en: 'Wild',   ja: '乱射',         zh: '亂射' },
+  swift:  { color: '#5cf07f', en: 'Swift',  ja: '高速',         zh: '高速' },
+  homing: { color: '#45efd8', en: 'Homing', ja: 'ホーミング',   zh: '追蹤' }
+};
+var traitBadge  = document.getElementById('traitBadge');
 var barFill     = document.getElementById('barFill');
 var barActive   = document.getElementById('barActive');
 var barInactive = document.getElementById('barInactive');
@@ -177,7 +198,7 @@ function frame() {
   } else {
     var elapsed   = performance.now() - loadedAt;
     var remaining = Math.max(0, state.remaining - elapsed);
-    var pct       = (remaining / MAX_MS * 100).toFixed(2);
+    var pct       = (remaining / (state.maximum || 10000) * 100).toFixed(2);
     var isPower   = state.gear === 'Power Gear';
 
     barFill.style.width       = pct + '%';
@@ -187,6 +208,10 @@ function frame() {
 
     weaponIcon.src            = state.icon + '.webp';
     weaponName.textContent    = weaponNames[state.icon] || '—';
+    var tr = TRAITS[state.trait];
+    traitBadge.style.display  = tr ? '' : 'none';
+    traitBadge.textContent    = tr ? (tr[lang] || tr.en) : '';
+    traitBadge.style.color    = tr ? tr.color : '';
     gearState.textContent     = state.gear;
     gearState.className       = 'gear-state ' + (isPower ? 'state-power' : 'state-normal');
     timeLabel.textContent     = (state.interval / 1000).toFixed(1) + ' s';

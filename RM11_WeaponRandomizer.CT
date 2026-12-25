@@ -89,6 +89,17 @@ game.exe+235487:
 
 </AssemblerScript>
     </CheatEntry>
+    <CheatEntry>
+      <ID>48</ID>
+      <Description>"Run seed (tick to type one)"</Description>
+      <Color>0080FF</Color>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+[DISABLE]
+
+</AssemblerScript>
+    </CheatEntry>
     <CheatEntry NoCheckbox="1">
       <ID>30</ID>
       <Description>"=== Monitor (read-only) ==="</Description>
@@ -265,16 +276,42 @@ local weapon_names = {
   [8] = "Tundra Storm",
 }
 
+-- Weapon traits: a random extra that changes the shots of the weapon and is seen on them.
+-- "slots" lists only the weapons on which the trait was seen to work (doc/traits_research.md).
+local no_trait_percent = 30          -- on weapons that can have a trait
+local traits = {
+  { id = "giant",  name = "Giant",  slots = { [0] = true, [1] = true, [3] = true, [5] = true } },
+  { id = "wild",   name = "Wild",   slots = { [0] = true, [1] = true, [3] = true, [5] = true } },
+  { id = "swift",  name = "Swift",  slots = { [0] = true, [5] = true } },
+  { id = "homing", name = "Homing", slots = { [0] = true, [5] = true } },
+}
+local GIANT_SIZE   = 2.0
+local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
+local SWIFT_SPEED  = 1.6
+local HOMING_TURN  = 540             -- degrees per second; slower turns circle around the enemy
+local HOMING_SPEED = 0.75
+local HOMING_TIME  = 1.0             -- seconds; after that the shot flies on, so it can not circle forever
+local HOMING_RANGE = 2000            -- game units
+local shot_slot = {                  -- class name of a shot -&gt; weapon slot
+  uShellPlBuster = 0, uShellPlWe000 = 1, uShellPlWe003 = 5,
+  uShellPlWe007 = 3, uShellPlWe007Bom = 3, uShellPlWe007Power = 3,
+}
+
 local addresslist        = getAddressList()
 local autocharge_normal_entry = addresslist.getMemoryRecordByID(42)
 local restore_entry           = addresslist.getMemoryRecordByID(47)
 local status_entry            = addresslist.getMemoryRecordByID(21)
-local status_hotkey           = status_entry.getHotkeyByID(0)
+local seed_entry              = addresslist.getMemoryRecordByID(48)
 
 local t              = createTimer(nil)
 local gauge_timer    = createTimer(nil)
 local shop_timer     = createTimer(nil)
+local trait_timer    = createTimer(nil)
 local weapon         = 0
+local trait          = nil           -- entry of traits, or nil
+local seed           = 0             -- the whole run follows from this number
+local typed_seed     = nil           -- used for the next start only
+local roll_count     = 0
 local new_interval   = 1000
 local lock_charge         = false
 local autocharge_flag     = nil
@@ -295,25 +332,70 @@ local function resolve_stream_file()
   stream_file = dir .. "overlay\\rm11_stream.js"
 end
 
-local function resolve_player_base()
-  local base = getAddress("game.exe")
-  if base == 0 then return nil end
-  local ok, p = pcall(readInteger, base + 0x00C3EFA8)  -- entity manager
-  if not ok or not p or p == 0 then return nil end
-  ok, p = pcall(readInteger, p + 0x1D0)               -- player object (q); nil when not in stage
-  if not ok or not p or p == 0 then return nil end
+local function read_pointer(a)
+  local ok, p = pcall(readQword, a)
+  if not ok or not p or p &lt; 0x10000 then return nil end
   return p
 end
 
-local function resolve_boss_base()
+local function resolve_manager()                       -- entity manager
   local base = getAddress("game.exe")
   if base == 0 then return nil end
-  local ok, p = pcall(readInteger, base + 0x00C3EFA8)  -- entity manager
-  if not ok or not p or p == 0 then return nil end
-  --ok, p = pcall(readInteger, p + 0x358)              -- boss object (AutoSplit alt, HP at +0x4628)
-  ok, p = pcall(readInteger, p + 0x238)               -- boss object (current, HP at +0x183C signed)
-  if not ok or not p or p == 0 then return nil end
-  return p
+  return read_pointer(base + 0x00C3EFA8)
+end
+
+local function resolve_player_base()
+  local m = resolve_manager()
+  return m and read_pointer(m + 0x1D0)                 -- player object (q); nil when not in stage
+end
+
+-- Class name of a game object: vtable -&gt; getDTI (lea rax,[rip+x]; ret) -&gt; class data -&gt; name.
+-- Also proves that the address really is an object, so nothing else is ever written to.
+local class_names = {}
+local function class_name(obj)
+  local vt = read_pointer(obj)
+  if not vt then return nil end
+  local name = class_names[vt]
+  if name == nil then
+    local f   = read_pointer(vt + 0x20)
+    local op  = f and readInteger(f)
+    local rel = f and readInteger(f + 3, true)
+    if not op or not rel or (op &amp; 0xFFFFFF) ~= 0x058D48 then return nil end
+    local text = read_pointer(f + 7 + rel + 8)
+    name = text and readString(text, 64)
+    if not name then return nil end
+    class_names[vt] = name
+  end
+  return name
+end
+
+local LIST_ENEMIES, LIST_SHOTS = 11, 13
+local function objects(list)
+  local out, seen = {}, {}
+  local m = resolve_manager()
+  if not m then return out end
+  local a    = read_pointer(m + 0x20 + 0x30 * list)
+  local last = read_pointer(m + 0x28 + 0x30 * list)
+  while a and not seen[a] and #out &lt; 200 do
+    out[#out + 1], seen[a] = a, true
+    if a == last then break end
+    a = read_pointer(a + 0x18)
+  end
+  return out
+end
+
+-- Highest HP among the bosses in the stage, nil without a boss. Bosses are the classes uEm8xx and uEm9xx.
+-- (The last object of the enemy list, used up to v0.6, can be any ordinary enemy.)
+local function boss_hp()
+  local best
+  for _, a in ipairs(objects(LIST_ENEMIES)) do
+    local name = class_name(a)
+    if name and name:match("^uEm[89]%d%d$") then
+      local hp = readInteger(a + 0x183C, true)
+      if hp and (not best or hp &gt; best) then best = hp end
+    end
+  end
+  return best
 end
 
 local function resolve_gear_base()
@@ -321,7 +403,7 @@ local function resolve_gear_base()
   -- Address Gear Gauge: float, ["game.exe"+00B87A58] → 4A4, 0.0: Empty, 300.0:Overheat.
   local base = getAddress("game.exe")
   if base == 0 then return nil end
-  local ok, p = pcall(readInteger, base + 0x00B87A58)
+  local ok, p = pcall(readQword, base + 0x00B87A58)
   if not ok or not p or p == 0 then return nil end
   return p
 end
@@ -330,7 +412,7 @@ local function resolve_inv_base()
   if inv_base then return inv_base end
   local base = getAddress("game.exe")
   if base == 0 then return nil end
-  local ok, p = pcall(readInteger, base + 0x00C3F710)  -- save/inventory base (p)
+  local ok, p = pcall(readQword, base + 0x00C3F710)  -- save/inventory base (p)
   if not ok or not p or p == 0 then return nil end
   inv_base = p
   return inv_base
@@ -344,7 +426,7 @@ local function get_autocharge_flag()
   if autocharge_flag then return autocharge_flag end
   local base = getAddress("game.exe")
   if base == 0 then return nil end
-  local ok, p = pcall(readInteger, base + 0x00C3F710)  -- save/inventory base (p)
+  local ok, p = pcall(readQword, base + 0x00C3F710)  -- save/inventory base (p)
   if not ok or not p or p == 0 then return nil end
   autocharge_flag = p + 0x3B11                         -- AutoCharge chip flag
   return autocharge_flag
@@ -353,7 +435,7 @@ end
 local function unlock_weapons()
   local base = getAddress("game.exe")
   if base == 0 then return end
-  local ok, p = pcall(readInteger, base + 0x00C3F710)  -- save/inventory base (p)
+  local ok, p = pcall(readQword, base + 0x00C3F710)  -- save/inventory base (p)
   if not ok or not p or p == 0 then return end
   local current = readSmallInteger(p + 0x3C70)
   writeSmallInteger(p + 0x3C70, current | 511)          -- weapon unlock flags: force weapons 0-8 (bits 0-8), leave Rush bits as-is
@@ -363,7 +445,7 @@ end
 local function unlock_shop_items()
   local base = getAddress("game.exe")
   if base == 0 then return end
-  local ok, p = pcall(readInteger, base + 0x00C3F710)  -- save/inventory base (p)
+  local ok, p = pcall(readQword, base + 0x00C3F710)  -- save/inventory base (p)
   if not ok or not p or p == 0 then return end
   local parts = {
     0x3A60, -- EnergyBalancer
@@ -395,7 +477,7 @@ end
 local function in_shop()
   local base = getAddress("game.exe")
   if base == 0 then return false end
-  local ok, p = pcall(readInteger, base + 0x00B87690)  -- scene state manager
+  local ok, p = pcall(readQword, base + 0x00B87690)  -- scene state manager
   if not ok or not p or p == 0 then return false end
   local ok2, v = pcall(readInteger, p + 0x50)          -- scene ID; 13 = shop
   if not ok2 then return false end
@@ -423,11 +505,27 @@ local function write_stream()
   local remaining_ms = math.max(0, new_interval - elapsed_ms)
   local gear_str     = lock_charge and "Power Gear" or "Normal"
   local js = string.format(
-    'window.rmState={"active":true,"gear":"%s","icon":%d,"interval":%d,"remaining":%d,"maximum":%d};',
-    gear_str, weapon, new_interval, math.floor(remaining_ms), maximum_delay * 1000
+    'window.rmState={"active":true,"gear":"%s","icon":%d,"interval":%d,"remaining":%d,"maximum":%d,"trait":"%s","seed":%d};',
+    gear_str, weapon, new_interval, math.floor(remaining_ms), maximum_delay * 1000,
+    trait and trait.id or "", seed
   )
   local f = io.open(stream_file, "w")
   if f then f:write(js) f:close() end
+end
+
+-- What the gear control has to respect right now: player_dead, boss_dying (first 10 s after a boss falls)
+local function gear_hold()
+  local q = resolve_player_base()
+  local player_dead = q and readInteger(q + 0x183C) == 0         -- q+0x183C: player HP
+  local hp = boss_hp()
+  if hp then
+    if hp &lt; 1 then
+      if boss_suppress_until == 0 then boss_suppress_until = os.clock() + 10 end
+    else
+      boss_suppress_until = 0  -- boss alive, reset
+    end
+  end
+  return player_dead, boss_suppress_until &gt; 0 and os.clock() &lt; boss_suppress_until
 end
 
 local function lock_state()
@@ -435,20 +533,8 @@ local function lock_state()
   local gear = resolve_gear_base()
   local q    = resolve_player_base()
 
-  local player_dead = q and readInteger(q + 0x183C) == 0         -- q+0x183C: player HP
-  --local beat_rescue = q and readFloat(q + 0x2E98) ~= 0           -- q+0x2E98: non-zero during Beat rescue / transition states
-  beat_rescue = false
-
-  local boss = resolve_boss_base()
-  if boss then
-    -- if readInteger(boss + 0x4628) == 0 then                   -- AutoSplit alt HP field
-    if readInteger(boss + 0x183C, true) &lt; 1 then               -- boss+0x183C: boss HP (signed)
-      if boss_suppress_until == 0 then boss_suppress_until = os.clock() + 10 end
-    else
-      boss_suppress_until = 0  -- boss alive, reset
-    end
-  end
-  local boss_suppress = boss_suppress_until &gt; 0 and os.clock() &lt; boss_suppress_until
+  local player_dead, boss_suppress = gear_hold()
+  -- Beat rescue check (q+0x2E98 float ~= 0) is off on purpose
 
   if p then
     writeByte(p + 0x3B1B, 1)  -- Awakener Chip: always active
@@ -460,7 +546,7 @@ local function lock_state()
     writeFloat(gear + 0x4C0, 0.0)   -- cooldown gauge: always drain
     local gear_type_addr = gear + 0x4B8
     local gear_type      = readByte(gear_type_addr)
-    if player_dead or beat_rescue then
+    if player_dead then
       if gear_type ~= 3 then writeByte(gear_type_addr, 3) end  -- force Normal
     elseif boss_suppress then
       -- no action: let cutscene play freely
@@ -473,7 +559,7 @@ local function lock_state()
       end
     end
   end
-  if lock_charge and not player_dead and not beat_rescue and not boss_suppress then
+  if lock_charge and not player_dead and not boss_suppress then
     if q then
       writeFloat(q + 0x35A8, 100.0)  -- charge gauge
       writeByte(q + 0x35AC, 2)       -- charge level: full charge
@@ -481,47 +567,145 @@ local function lock_state()
   end
 end
 
+-- Random numbers of one roll: they depend only on the seed and the number of the roll, so a run can be
+-- repeated with its seed on any Cheat Engine version. (xorshift32)
+local function roll_dice(n)
+  local x = (seed * 2654435761 + n * 40503 + 1) &amp; 0xFFFFFFFF
+  if x == 0 then x = 1 end
+  local function dice(lo, hi)
+    x = x ~ (x &lt;&lt; 13) &amp; 0xFFFFFFFF
+    x = x ~ (x &gt;&gt; 17)
+    x = x ~ (x &lt;&lt; 5) &amp; 0xFFFFFFFF
+    return lo + (x &gt;&gt; 4) % (hi - lo + 1)
+  end
+  for _ = 1, 8 do dice(0, 1) end
+  return dice
+end
+
+local function pick_trait(slot, dice)
+  local can = {}
+  for _, tr in ipairs(traits) do if tr.slots[slot] then can[#can + 1] = tr end end
+  if #can == 0 or dice(1, 100) &lt;= no_trait_percent then return nil end
+  return can[dice(1, #can)]
+end
+
 local function randomize()
   unlock_weapons()
-  weapon       = math.random(minimum_weapon, maximum_weapon)
-  new_interval = math.random(minimum_delay, maximum_delay) * 1000
+  roll_count   = roll_count + 1
+  local dice   = roll_dice(roll_count)
+  weapon       = dice(minimum_weapon, maximum_weapon)
+  new_interval = dice(minimum_delay, maximum_delay) * 1000
+  lock_charge  = dice(1, 10) == 1      -- 10%: Power Geared, 90%: Normal
+  trait        = pick_trait(weapon, dice)
 
-  local player      = resolve_player_base()
-  local gear        = resolve_gear_base()
-  local af          = get_autocharge_flag()
+  local player = resolve_player_base()
+  if player then writeInteger(player + 0x341C, weapon) end  -- weapon slot
 
-  if player then
-    local weapon_slot = player + 0x341C  -- weapon slot
-    writeInteger(weapon_slot, weapon)
+  -- Same rules as lock_state: hands off the gear while dead or while a boss is dying;
+  -- lock_state applies the new state when that is over.
+  local player_dead, boss_suppress = gear_hold()
+  if not player_dead and not boss_suppress then
+    local gear = resolve_gear_base()
+    if gear then writeByte(gear + 0x4B8, lock_charge and 1 or 3) end       -- gear type
+    if player and not lock_charge then writeByte(player + 0x35AC, 0) end   -- charge level
   end
-
-  if math.random(1, 10) == 1 then
-    -- 10%: Power Geared
-    lock_charge  = true
-    if gear then
-      local gear_type = gear + 0x4B8  -- gear type
-      writeByte(gear_type, 1)
-    end
-    if af then writeByte(af, 1) end
-  else
-    -- 90%: Normal
-    lock_charge  = false
-    if gear then
-      local gear_type = gear + 0x4B8  -- gear type
-      writeByte(gear_type, 3)
-    end
-    if af then writeByte(af, autocharge_normal_entry.Active and 1 or 0) end
-    if player then
-      local charge_level = player + 0x35AC  -- charge level
-      writeByte(charge_level, 0)
-    end
-  end
+  local af = get_autocharge_flag()
+  if af then writeByte(af, (lock_charge or autocharge_normal_entry.Active) and 1 or 0) end
 
   local gear_str = lock_charge and "Power Gear" or "Normal"
-  status_entry.Description = '"' .. weapon_names[weapon] .. ' | ' .. gear_str .. '"'
+  status_entry.Description = '"' .. (trait and trait.name .. ' ' or '') .. weapon_names[weapon] .. ' | ' .. gear_str .. '"'
 
   timer_setInterval(t, new_interval)
   tick_clock = os.clock()
+end
+
+-- ---- traits on live shots: only numbers inside the shot objects are changed ------------------------
+local shots      = {}      -- address -&gt; { life, trait, ... } of the shots seen on the last tick
+local shots_time = nil     -- time of the last tick; nil: leave the shots that are already flying alone
+
+local function turn(a, x, y, angle)
+  local c, s = math.cos(angle), math.sin(angle)
+  writeFloat(a + 0x1420, x * c - y * s)
+  writeFloat(a + 0x1424, x * s + y * c)
+end
+
+local function start_shot(a, s, now)
+  if s.trait == "giant" then
+    for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
+  elseif s.trait == "swift" then
+    s.speed = readFloat(a + 0x1430) * SWIFT_SPEED
+  elseif s.trait == "wild" then
+    turn(a, readFloat(a + 0x1420), readFloat(a + 0x1424),
+      math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1))
+  elseif s.trait == "homing" then
+    s.speed = readFloat(a + 0x1430) * HOMING_SPEED
+    s.steer_until = now + HOMING_TIME
+  end
+end
+
+-- The picture size does not change what a shot hits, so Giant also makes the hit shape bigger.
+-- Shape at +1670: type +1694, 2 = round with radius +1690, 0 = box with two corners +1670 and +1680.
+-- Some shots get their shape later or a new one in flight: every value the script did not write is new.
+local HIT_ROUND, HIT_BOX = { 0x1690 }, { 0x1670, 0x1674, 0x1678, 0x1680, 0x1684, 0x1688 }
+local function grow_hit_area(a, s)
+  local kind = readInteger(a + 0x1694)
+  s.hit = s.hit or {}
+  for _, o in ipairs(kind == 2 and HIT_ROUND or kind == 0 and HIT_BOX or {}) do
+    local v = readFloat(a + o)
+    if v and v ~= 0 and v ~= s.hit[o] and math.abs(v) &lt;= 200 then
+      writeFloat(a + o, v * GIANT_SIZE)
+      s.hit[o] = readFloat(a + o)
+    end
+  end
+end
+
+local function living_enemies()
+  local out = {}
+  for _, e in ipairs(objects(LIST_ENEMIES)) do
+    local hp = class_name(e) and readInteger(e + 0x183C, true)
+    if hp and hp &gt; 0 then out[#out + 1] = { x = readFloat(e + 0x50), y = readFloat(e + 0x54) } end
+  end
+  return out
+end
+
+local function steer(a, enemies, seconds)
+  local x, y = readFloat(a + 0x50), readFloat(a + 0x54)
+  local best, bx, by = HOMING_RANGE
+  for _, e in ipairs(enemies) do
+    local d = math.sqrt((e.x - x) ^ 2 + (e.y - y) ^ 2)
+    if d &lt; best then best, bx, by = d, e.x - x, e.y - y end
+  end
+  if not bx then return end
+  local dx, dy = readFloat(a + 0x1420), readFloat(a + 0x1424)
+  local diff   = math.atan(dx * by - dy * bx, dx * bx + dy * by)     -- angle from the direction to the enemy
+  local most   = math.rad(HOMING_TURN) * seconds
+  turn(a, dx, dy, math.max(-most, math.min(most, diff)))
+end
+
+local function trait_tick()
+  local now, first = os.clock(), shots_time == nil
+  local seconds    = first and 0 or math.min(now - shots_time, 0.1)
+  local live, enemies = {}, nil
+  for _, a in ipairs(objects(LIST_SHOTS)) do
+    local slot = shot_slot[class_name(a) or ""]
+    local life = slot and readFloat(a + 0x1404)
+    if life then
+      local s = shots[a]
+      if not s or life &gt; s.life then                    -- new shot (the game uses addresses again)
+        s = { trait = not first and trait and slot == weapon and trait.id or nil }
+        start_shot(a, s, now)
+      end
+      s.life  = life
+      live[a] = s
+      if s.speed then writeFloat(a + 0x1430, s.speed) end
+      if s.trait == "giant" then grow_hit_area(a, s) end
+      if s.steer_until and now &lt; s.steer_until then
+        enemies = enemies or living_enemies()
+        steer(a, enemies, seconds)
+      end
+    end
+  end
+  shots, shots_time = live, now
 end
 
 math.randomseed(os.time())
@@ -532,6 +716,10 @@ timer_setEnabled(t, false)
 timer_onTimer(gauge_timer, lock_state)
 timer_setInterval(gauge_timer, 50)
 timer_setEnabled(gauge_timer, false)
+
+timer_onTimer(trait_timer, function() pcall(trait_tick) end)  -- objects can vanish between two reads
+timer_setInterval(trait_timer, 10)
+timer_setEnabled(trait_timer, false)
 
 timer_onTimer(stream_timer, write_stream)
 timer_setInterval(stream_timer, 200)
@@ -544,6 +732,16 @@ end
 timer_onTimer(shop_timer, shop_tick)
 timer_setInterval(shop_timer, 1000)
 timer_setEnabled(shop_timer, true)
+
+local SEED_HELP = "Run seed (tick to type one)"
+seed_entry.OnActivate = function(memrec, before)
+  if before then return true end
+  local text = inputQuery("Run seed", "Number for the next start (Ctrl+A off and on):", tostring(seed))
+  local n = text and text:match("^%s*(%d+)%s*$")
+  if not n or #n &gt; 9 then return end                   -- cancelled or not a number: nothing changes
+  typed_seed = tonumber(n)
+  seed_entry.Description = '"' .. SEED_HELP .. ' | next: ' .. n .. '"'
+end
 
 status_entry.OnActivate = function(memrec, before)
   if before then return true end  -- return true to allow activation to proceed
@@ -558,7 +756,12 @@ status_entry.OnActivate = function(memrec, before)
     if ok and sd_addr then shop_discount_addr = sd_addr end
   end
   resolve_stream_file()
+  seed, typed_seed = typed_seed or math.random(1, 32767) * 30000 + math.random(0, 29999), nil
+  roll_count = 0
+  seed_entry.Description = '"' .. SEED_HELP .. ' | now: ' .. seed .. '"'
+  shots, shots_time = {}, nil
   timer_setEnabled(gauge_timer, true)
+  timer_setEnabled(trait_timer, true)
   randomize()              -- sets new_interval and calls timer_setInterval(t, ...)
   timer_setEnabled(t, true)  -- enable AFTER interval is correct
   timer_setEnabled(stream_timer, true)
@@ -578,7 +781,9 @@ status_entry.OnDeactivate = function(memrec, before)
   shop_discount_addr = nil
   timer_setEnabled(t, false)
   timer_setEnabled(gauge_timer, false)
+  timer_setEnabled(trait_timer, false)
   timer_setEnabled(stream_timer, false)
+  trait           = nil
   lock_charge     = false
   autocharge_flag = nil
   inv_base        = nil

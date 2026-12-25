@@ -1,0 +1,342 @@
+-- Offline test of lua/rm11.lua with a fake Cheat Engine and fake game memory. No game needed.
+-- Run from the repo root:  lua tests/test_rm11.lua
+local GAME = 0x140000000
+local mem, now = {}, 1000.0
+os.clock = function() return now end
+local writes = {}                                    -- address -> number of writes by the script
+
+-- ---- fake Cheat Engine -------------------------------------------------------------------------
+local script_running = false
+local function rd(a, fmt)
+  local n, t = string.packsize(fmt), {}
+  for i = 0, n - 1 do local b = mem[a + i]; if not b then return nil end; t[i + 1] = string.char(b) end
+  return (string.unpack(fmt, table.concat(t)))
+end
+local function wr(a, fmt, v)
+  if script_running then
+    assert(mem[a], string.format("script wrote to unmapped memory %X", a)); writes[a] = (writes[a] or 0) + 1
+  end
+  local s = string.pack(fmt, v)
+  for i = 1, #s do mem[a + i - 1] = s:byte(i) end
+end
+function readByte(a) return rd(a, "<I1") end
+function readSmallInteger(a) return rd(a, "<I2") end
+function readInteger(a, signed) return rd(a, signed and "<i4" or "<I4") end
+function readQword(a) return rd(a, "<i8") end
+function readFloat(a) return rd(a, "<f") end
+function readString(a, max)
+  local s = ""
+  while #s < max do local b = mem[a + #s]; if not b then return nil end; if b == 0 then break end; s = s .. string.char(b) end
+  return s
+end
+function writeByte(a, v) wr(a, "<I1", v & 255) end
+function writeSmallInteger(a, v) wr(a, "<I2", v) end
+function writeInteger(a, v) wr(a, "<I4", v) end
+function writeFloat(a, v) wr(a, "<f", v) end
+function writeBytes(a, ...) for i, v in ipairs({ ... }) do mem[a + i - 1] = v end end
+function getAddress() return GAME end
+function AOBScanModuleUnique() return nil end
+function getCEVersion() return 7.7 end
+function getAutoAttachList() return { add = function() end } end
+local typed
+function inputQuery() return typed end
+local dir, stream = "C:\\fake", nil                  -- the overlay file is kept in memory (thousands of writes)
+function io.open(name, mode)
+  assert(name == dir .. "\\overlay\\rm11_stream.js" and mode == "w", name)
+  return { write = function(_, s) stream = s end, close = function() end }
+end
+MainForm = { SaveDialog1 = { Filename = "" }, OpenDialog1 = { Filename = dir .. "\\RM11.CT" } }
+
+local timers = {}
+function createTimer() local t = { on = true, ms = 1000, due = now + 1 }; timers[#timers + 1] = t; return t end
+function timer_onTimer(t, f) t.f = f end
+function timer_setInterval(t, ms) t.ms = ms; t.due = now + ms / 1000 end
+function timer_setEnabled(t, on) if on and not t.on then t.due = now + t.ms / 1000 end; t.on = on end
+local frame                                          -- what the game does each frame
+local function run(sec, step)
+  local stop = now + sec
+  while now < stop do
+    now = now + (step or 1 / 60)
+    if frame then frame() end
+    for _, t in ipairs(timers) do
+      if t.on and t.f and now >= t.due then
+        t.due = now + t.ms / 1000; script_running = true; t.f(); script_running = false
+      end
+    end
+  end
+end
+
+local function rec(id)
+  local v, hk = { Active = false }, {}
+  return setmetatable({ ID = id, Description = "", getHotkeyByID = function() return hk end }, {
+    __index = function(_, k) if k == "Active" then return v.Active end end,
+    __newindex = function(t, k, x)
+      if k ~= "Active" then rawset(t, k, x); return end
+      if v.Active == x then return end
+      local h = rawget(t, x and "OnActivate" or "OnDeactivate")
+      script_running = true
+      if h then h(t, true) end; v.Active = x; if h then h(t, false) end
+      script_running = false
+    end })
+end
+local records = {}
+function getAddressList()
+  return { getMemoryRecordByID = function(id) records[id] = records[id] or rec(id); return records[id] end }
+end
+
+-- ---- fake game ---------------------------------------------------------------------------------
+local MGR, PLAYER, GEAR, INV, SCENE = 0x10000000, 0x20000000, 0x30000000, 0x40000000, 0x50000000
+local function zero(a, n) for i = 0, n - 1 do mem[a + i] = 0 end end
+local function q(a, v) wr(a, "<i8", v) end
+local vtables, nclass = {}, 0
+local function class(name)                           -- object -> vtable -> getDTI code -> class data -> name
+  if vtables[name] then return vtables[name] end
+  nclass = nclass + 1
+  local vt, code, dti, text = GAME + 0x9d0000 + nclass * 0x100, GAME + 0x100000 + nclass * 16,
+    GAME + 0xb80000 + nclass * 0x40, GAME + 0x9b0000 + nclass * 0x40
+  q(vt + 0x20, code); writeBytes(code, 0x48, 0x8D, 0x05); wr(code + 3, "<i4", dti - (code + 7)); mem[code + 7] = 0xC3
+  q(dti + 8, text); for i = 1, #name do mem[text + i - 1] = name:byte(i) end; mem[text + #name] = 0
+  vtables[name] = vt
+  return vt
+end
+local function list(n, objs)
+  q(MGR + 0x20 + 0x30 * n, objs[1] or 0); q(MGR + 0x28 + 0x30 * n, objs[#objs] or 0)
+  for i, o in ipairs(objs) do q(o + 0x18, objs[i + 1] or 0) end
+end
+local function object(a, name, x, y)
+  if not mem[a] then zero(a, 0x2960) end
+  q(a, class(name)); wr(a + 0x50, "<f", x or 0); wr(a + 0x54, "<f", y or 0)
+  return a
+end
+local function enemy(a, name, x, y, hp) object(a, name, x, y); wr(a + 0x183C, "<i4", hp); return a end
+local function shot(a, name, dx, dy, speed)
+  object(a, name, 100, 100)
+  for i = 0, 2 do wr(a + 0x70 + 4 * i, "<f", 1) end
+  wr(a + 0x1404, "<f", 300); wr(a + 0x1420, "<f", dx or 1); wr(a + 0x1424, "<f", dy or 0); wr(a + 0x1430, "<f", speed or 44.8)
+  return a
+end
+local function new_game()
+  mem, writes, timers, records, frame, typed = {}, {}, {}, {}, nil, nil
+  vtables, nclass = {}, 0
+  for _, p in ipairs({ { 0xC3EFA8, MGR }, { 0xB87A58, GEAR }, { 0xC3F710, INV }, { 0xB87690, SCENE } }) do q(GAME + p[1], p[2]) end
+  zero(MGR, 0x500); zero(PLAYER, 0x3800); zero(GEAR, 0x500); zero(INV + 0x3A00, 0x300); zero(SCENE, 0x60)
+  list(9, { object(0x20000000, "uPlayer") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
+  assert(loadfile("lua/rm11.lua"))()
+end
+local function start(seed)
+  if seed then typed = tostring(seed); getAddressList().getMemoryRecordByID(48).Active = true end
+  records[21].Active = true
+end
+local function state()
+  local s = stream
+  return { trait = s:match('"trait":"(%w*)"'), slot = tonumber(s:match('"icon":(%d+)')), gear = s:match('"gear":"([%w ]+)"'), text = s }
+end
+local function until_roll(trait, slot, gear)         -- let time pass until the overlay shows this roll
+  for _ = 1, 4000 do
+    run(1, 0.2)
+    local s = state()
+    if (not trait or s.trait == trait) and (not slot or s.slot == slot) and (not gear or s.gear == gear) then return true end
+  end
+  error("never rolled: " .. tostring(trait) .. " / " .. tostring(slot) .. " / " .. tostring(gear))
+end
+local function near(a, b, tol) assert(math.abs(a - b) <= (tol or 0.01), "expected " .. b .. ", got " .. a) end
+local function angle(a) return math.deg(math.atan(readFloat(a + 0x1424), readFloat(a + 0x1420))) end
+local S1, S2, S3, E1, E2 = 0x60000000, 0x60010000, 0x60020000, 0x70000000, 0x70010000
+
+io.stdout:setvbuf("line")
+local tests, failed = {}, 0
+local function test(name, f) tests[#tests + 1] = { name, f } end
+
+-- ---- gear and boss -----------------------------------------------------------------------------
+test("gear is forced back to Normal during play", function()
+  start(1); until_roll(nil, nil, "Normal"); mem[GEAR + 0x4B8] = 1; run(0.2); assert(mem[GEAR + 0x4B8] == 3)
+end)
+test("a dead ordinary enemy does not pause the gear control", function()
+  start(1); until_roll(nil, nil, "Normal")
+  list(11, { enemy(E1, "uEm001", 0, 0, 0) }); run(0.2); mem[GEAR + 0x4B8] = 1; run(0.2)
+  assert(mem[GEAR + 0x4B8] == 3)
+end)
+test("a dead boss pauses the gear control, also with an enemy behind it in the list", function()
+  start(1); until_roll(nil, nil, "Normal")
+  list(11, { enemy(E1, "uEm800", 0, 0, 0), enemy(E2, "uEm001", 0, 0, 5) }); run(0.2); mem[GEAR + 0x4B8] = 1; run(0.2)
+  assert(mem[GEAR + 0x4B8] == 1)
+end)
+test("the pause after a boss ends after 10 seconds", function()
+  start(1); until_roll(nil, nil, "Normal")
+  list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(9); mem[GEAR + 0x4B8] = 1; run(2)
+  until_roll(nil, nil, "Normal"); run(0.2); assert(mem[GEAR + 0x4B8] == 3)
+end)
+test("a living boss does not pause the gear control", function()
+  start(1); until_roll(nil, nil, "Normal")
+  list(11, { enemy(E1, "uEm904", 0, 0, 40) }); run(0.2); mem[GEAR + 0x4B8] = 1; run(0.2); assert(mem[GEAR + 0x4B8] == 3)
+end)
+test("a new roll does not touch gear or charge while a boss is dying", function()
+  start(1); run(0.1); list(11, { enemy(E1, "uEm803", 0, 0, 0) }); run(0.2)
+  writes = {}; run(9.5)                              -- at least one roll happens in this time
+  assert(writes[PLAYER + 0x341C], "no roll happened")
+  assert(not writes[GEAR + 0x4B8], "gear type was written"); assert(not writes[PLAYER + 0x35AC], "charge was written")
+end)
+test("a new roll does not turn on Power Gear while Mega Man is dead", function()
+  start(1); run(0.1); wr(PLAYER + 0x183C, "<i4", 0); run(0.2)
+  frame = function() assert(mem[GEAR + 0x4B8] ~= 1, "Power Gear on a dead player") end
+  run(200)
+end)
+
+-- ---- rolls and seed ----------------------------------------------------------------------------
+local function history(seed, n)
+  new_game(); start(seed); local out = {}
+  for i = 1, n do run(1, 0.1); local s = state(); out[i] = s.slot .. s.trait .. s.gear end
+  return table.concat(out, ",")
+end
+test("the same seed gives the same run, another seed another run", function()
+  local a = history(77, 300); assert(a == history(77, 300)); assert(a ~= history(78, 300))
+end)
+test("the seed is shown", function()
+  start(4321); assert(records[48].Description:find("4321", 1, true), records[48].Description)
+end)
+test("without a typed seed there is a seed, and typing it repeats the run", function()
+  start(); local seed = tonumber(records[48].Description:match("%d+")); assert(seed)
+  local a = {}; for i = 1, 100 do run(1, 0.1); local s = state(); a[i] = s.slot .. s.trait .. s.gear end
+  assert(history(seed, 100) == table.concat(a, ","))
+end)
+test("a cancelled or bad seed is ignored", function()
+  local r = getAddressList().getMemoryRecordByID(48)
+  typed = nil; r.Active = true; typed = "abc"; r.Active = false; r.Active = true
+  start(); run(1); assert(state().slot)
+end)
+test("traits only appear on weapons where they work; about 30% of those rolls have none", function()
+  start(5); local ok = { [0] = "giant wild swift homing", [1] = "giant wild", [3] = "giant wild", [5] = "giant wild swift homing" }
+  local with, without, seen, last = 0, 0, {}, nil
+  for _ = 1, 3000 do
+    run(5, 0.2); local s = state(); local id = records[21].Description
+    if s.trait ~= "" then
+      assert(ok[s.slot] and ok[s.slot]:find(s.trait, 1, true), s.trait .. " on slot " .. s.slot); seen[s.trait] = true
+    end
+    if ok[s.slot] and id ~= last then if s.trait == "" then without = without + 1 else with = with + 1 end end
+    last = id
+  end
+  for _, t in ipairs({ "giant", "wild", "swift", "homing" }) do assert(seen[t], t .. " never came") end
+  near(without / (with + without), 0.30, 0.06)
+end)
+test("the table line shows the trait", function()
+  start(5); until_roll("giant", 0); assert(records[21].Description:find("Giant Mega Buster", 1, true), records[21].Description)
+end)
+
+-- ---- traits on shots ---------------------------------------------------------------------------
+test("Giant doubles a new shot once, and keeps it", function()
+  start(5); until_roll("giant", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.5)
+  near(readFloat(S1 + 0x70), 2); near(readFloat(S1 + 0x74), 2); near(readFloat(S1 + 0x78), 2)
+end)
+test("Giant is added on top of the Buster Plus Chip size", function()
+  start(5); until_roll("giant", 0); shot(S1, "uShellPlBuster"); for i = 0, 2 do wr(S1 + 0x70 + 4 * i, "<f", 1.5) end
+  list(13, { S1 }); run(0.3); near(readFloat(S1 + 0x70), 3)
+end)
+test("Giant doubles a round hit area, also when the game sets it later, and only once", function()
+  start(5); until_roll("giant", 0); shot(S1, "uShellPlBuster"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 20)
+  list(13, { S1 }); run(0.3); near(readFloat(S1 + 0x1690), 40); wr(S1 + 0x1690, "<f", 70); run(0.3); near(readFloat(S1 + 0x1690), 140)
+end)
+test("Giant doubles a box hit area", function()
+  start(5); until_roll("giant", 1); shot(S1, "uShellPlWe000")
+  for i, v in ipairs({ -64, -60, -50, 0, 64, 60, 50 }) do wr(S1 + 0x166C + 4 * i, "<f", v) end
+  list(13, { S1 }); run(0.3)
+  for i, v in ipairs({ -128, -120, -100, 0, 128, 120, 100 }) do near(readFloat(S1 + 0x166C + 4 * i), v) end
+end)
+test("other traits leave the hit area alone", function()
+  start(5); until_roll("swift", 0); shot(S1, "uShellPlBuster"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 20)
+  list(13, { S1 }); run(0.3); near(readFloat(S1 + 0x1690), 20)
+end)
+test("a shot that was already flying is left alone", function()
+  start(5); until_roll("", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.1)
+  records[21].Active = false; writes = {}; records[21].Active = true; run(0.3)
+  near(readFloat(S1 + 0x70), 1)
+end)
+test("shots of another weapon are left alone", function()
+  start(5); until_roll("giant", 0); list(13, { shot(S1, "uShellPlWe004"), shot(S2, "uShellPlWe003") }); run(0.3)
+  near(readFloat(S1 + 0x70), 1); near(readFloat(S2 + 0x70), 1)
+end)
+test("a reused shot address counts as a new shot", function()
+  start(5); until_roll("giant", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.1)
+  wr(S1 + 0x1404, "<f", 200); run(0.1); shot(S1, "uShellPlBuster"); run(0.1); near(readFloat(S1 + 0x70), 2)
+end)
+test("Swift makes a shot 1.6x faster, also if the game writes the speed again", function()
+  start(5); until_roll("swift", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.1); near(readFloat(S1 + 0x1430), 44.8 * 1.6, 0.1)
+  wr(S1 + 0x1430, "<f", 44.8); run(0.1); near(readFloat(S1 + 0x1430), 44.8 * 1.6, 0.1)
+end)
+test("Wild turns each shot by its own angle, once, at most 25 degrees", function()
+  start(5); until_roll("wild", 5)
+  list(13, { shot(S1, "uShellPlWe003"), shot(S2, "uShellPlWe003"), shot(S3, "uShellPlWe003") }); run(0.05)
+  local a, b, c = angle(S1), angle(S2), angle(S3); assert(a ~= b and b ~= c)
+  for _, x in ipairs({ a, b, c }) do assert(math.abs(x) <= 25.01, x) end
+  near(math.sqrt(readFloat(S1 + 0x1420) ^ 2 + readFloat(S1 + 0x1424) ^ 2), 1); run(0.3); near(angle(S1), a)
+end)
+test("Homing turns toward the nearest living enemy, a bit at a time", function()
+  start(5); until_roll("homing", 0)
+  list(11, { enemy(E1, "uEm001", 100, 500, 5), enemy(E2, "uEm002", 100, 50, 0) })
+  list(13, { shot(S1, "uShellPlBuster") }); run(0.05); local a = angle(S1); assert(a > 0 and a < 45, a)
+  run(0.6); near(angle(S1), 90, 8)
+end)
+-- moves the shot like the game does; returns the smallest distance to the enemy
+local function fly(ex, ey, sec, name)
+  list(11, { enemy(E1, "uEm001", ex, ey, 5) }); list(13, { shot(S1, name or "uShellPlBuster") })
+  local best = 1e9
+  frame = function()
+    local x, y, v = readFloat(S1 + 0x50), readFloat(S1 + 0x54), readFloat(S1 + 0x1430)
+    x, y = x + v * readFloat(S1 + 0x1420), y + v * readFloat(S1 + 0x1424)
+    wr(S1 + 0x50, "<f", x); wr(S1 + 0x54, "<f", y); wr(S1 + 0x1404, "<f", readFloat(S1 + 0x1404) - 1)
+    best = math.min(best, math.sqrt((x - ex) ^ 2 + (y - ey) ^ 2))
+  end
+  run(sec); frame = nil
+  return best
+end
+test("Homing reaches enemies above and in front", function()
+  start(5); until_roll("homing", 0)
+  for _, e in ipairs({ { 1000, 400 }, { 700, 500 }, { 900, -200 }, { 1500, 800 } }) do
+    local d = fly(100 + e[1], 100 + e[2], 1); assert(d < 60, e[1] .. "," .. e[2] .. " missed by " .. d)
+    list(13, {}); run(0.1); until_roll("homing", 0)
+  end
+end)
+test("Homing gives up after one second, so a shot can not circle forever", function()
+  start(5); until_roll("homing", 0); fly(100, 200, 1.1); local a = angle(S1); wr(E1 + 0x54, "<f", -900); run(0.5); near(angle(S1), a)
+end)
+test("Wild always turns a shot enough to see it", function()
+  start(5); until_roll("wild", 0)
+  local function wild() return records[21].Description:find("^\"Wild Mega") end
+  local n = 0
+  while n < 200 do
+    if not wild() then until_roll("wild", 0) end
+    list(13, {}); run(0.02); local before = wild(); list(13, { shot(S1, "uShellPlBuster") }); run(0.04)
+    if before and wild() then
+      local a = math.abs(angle(S1)); assert(a >= 7.99 and a <= 25.01, a); n = n + 1
+    end
+  end
+end)
+test("Homing without an enemy flies straight", function()
+  start(5); until_roll("homing", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.3); near(angle(S1), 0)
+end)
+test("Homing ignores enemies far off the screen", function()
+  start(5); until_roll("homing", 0); list(11, { enemy(E1, "uEm001", 100, 9000, 5) })
+  list(13, { shot(S1, "uShellPlBuster") }); run(0.3); near(angle(S1), 0)
+end)
+test("a shot keeps its trait after the next roll", function()
+  start(5); until_roll("swift", 0); shot(S1, "uShellPlBuster"); list(13, { S1 }); run(0.05); until_roll("", 0)
+  wr(S1 + 0x1430, "<f", 44.8); run(0.1); near(readFloat(S1 + 0x1430), 44.8 * 1.6, 0.1)
+end)
+test("broken lists during loading do no harm", function()
+  start(5); until_roll("giant", 0); q(MGR + 0x20 + 0x30 * 13, 0x123456); q(MGR + 0x28 + 0x30 * 13, 0x99); run(0.2)
+  shot(S1, "uShellPlBuster"); shot(S2, "uShellPlBuster"); q(S1 + 0x18, S2); q(S2 + 0x18, S1)   -- a loop
+  q(MGR + 0x20 + 0x30 * 13, S1); run(0.2); q(MGR + 0x20 + 0x30 * 13, 0); run(0.1)
+  q(GAME + 0xC3EFA8, 0); run(0.2)
+end)
+test("turning the table off stops all shot changes", function()
+  start(5); until_roll("giant", 0); records[21].Active = false; list(13, { shot(S1, "uShellPlBuster") }); run(0.3)
+  near(readFloat(S1 + 0x70), 1); assert(state().text:find('"active":false', 1, true))
+end)
+
+for _, t in ipairs(tests) do
+  local ok, err = pcall(function() new_game(); t[2]() end)
+  script_running = false
+  print((ok and "ok    " or "FAIL  ") .. t[1] .. (ok and "" or "\n        " .. tostring(err)))
+  if not ok then failed = failed + 1 end
+end
+print(#tests - failed .. " of " .. #tests .. " passed")
+os.exit(failed == 0)

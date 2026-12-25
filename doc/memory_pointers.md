@@ -13,8 +13,8 @@ Known child offsets (each holds a pointer to the respective entity object):
 | Offset | Entity | Notes |
 |--------|--------|-------|
 | `+0x1D0` | Player object → `q` | null when not in stage |
-| `+0x238` | Unknown entity | has HP at `+0x183C`; labelled BossHP in one CT but unconfirmed — may be current target or stage enemy |
-| `+0x358` | Boss object | null when no boss loaded; used by AutoSplit for boss defeat detection |
+| `+0x238` | Last enemy in the enemy list | HP at `+0x183C`; an ordinary enemy or a boss (seen 2026-12-25, see [traits_research.md](traits_research.md)) |
+| `+0x358` | Last HUD object | not a boss object; `+0x4628` is only meaningful while the boss HP bar is that object (guess) |
 
 ---
 
@@ -188,4 +188,4 @@ These addresses were inferred from disassembly context but were never explicitly
 
 | Address | Claimed Purpose | Source | Status |
 |---------|----------------|--------|--------|
-| `game.exe + 0x911686` | Always Saturday (ShopDiscount) static location | Inferred from disassembly near AOB match | Unverified — CT now uses AOB scan instead |
+| `game.exe + 0x911686` | Always Saturday (ShopDiscount) static location | Inferred from disassembly near AOB match | Verified 2026-12-25: the only match in the running game. CT uses AOB scan |

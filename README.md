@@ -23,16 +23,37 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 - **On:** The randomizer immediately picks a weapon and gear state, then keeps switching every 5–10 seconds.
 - **Off:** All locks are released and the randomizer stops.
 
-The "Never Use Ammo" cheat is bundled into the same toggle — weapons won't deplete while the randomizer is active.
+While it is on, the Awakener Chip stays active, so weapons don't use energy. All weapons are unlocked; enter a stage
+after turning it on so the game picks them up. Every shop item is on sale at a low price.
+
+Two optional checkboxes: **AutoCharge** (also with the normal gear) and **Auto-Restore Consumables at Shop**.
 
 ### What gets randomized
 
 | Roll | Chance | Effect |
 |------|--------|--------|
-| Normal | 90% | Random weapon, gear gauge locked to overheat (can't activate gear) |
+| Normal | 90% | Random weapon, gear held at Normal (can't activate gear) |
 | Power Gear | 10% | Random weapon with Power Gear active and charge locked full |
 
 All 9 weapons (including Mega Buster) are eligible. The AutoCharge chip is automatically enabled when Power Gear is active.
+
+### Weapon traits
+
+Some weapons can roll a trait that changes their shots. The trait is shown on the overlay and in the table.
+
+| Trait | Effect | Weapons |
+|-------|--------|---------|
+| Giant | Shots are twice as big and also hit a bigger area | Mega Buster, Bounce Ball, Block Dropper, Chain Blast |
+| Wild | Each shot flies off at its own angle | the same four |
+| Swift | Shots are 1.6 times as fast | Mega Buster, Bounce Ball |
+| Homing | Shots are a little slower and turn toward the nearest enemy | Mega Buster, Bounce Ball |
+
+About 30% of the rolls on these weapons have no trait. The other five weapons have none for now.
+
+### Seed
+
+Every run has a seed, shown in the "Run seed" line of the table. The same seed gives the same weapons, times, gears and
+traits. To use one, tick the line, type the number, then turn the randomizer off and on. (The angles of Wild are not part of it.)
 
 ## Streaming Overlay
 
@@ -64,6 +85,8 @@ To add a new language, copy `overlay/weapons.js`, rename it `overlay/weapons.XX.
 
 ```
 RM11_WeaponRandomizer.CT  — Cheat Engine table (load this)
+lua/rm11.lua              — the table's Lua code; edit here, then run: python tools/build_ct.py
+tests/test_rm11.lua       — offline tests, no game needed: lua tests/test_rm11.lua
 overlay/
   overlay.html            — OBS browser source overlay
   weapons.js              — English weapon names
