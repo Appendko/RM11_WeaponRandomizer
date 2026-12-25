@@ -25,7 +25,7 @@ local weapon_names = {
 -- Weapon traits: a random extra that changes the shots of the weapon and is seen on them.
 -- "slots" lists only the weapons on which the trait was seen to work (doc/traits_research.md).
 local no_trait_percent = 30          -- on weapons that can have a trait
-local legendary_percent = 0          -- two traits at once, of different kinds; 0 until seen in the game, then 5
+local legendary_percent = 5          -- two traits at once, of different kinds
 local never_together = { ["wild+triple"] = true, ["wild+gemini"] = true, ["wild+nova"] = true,     -- the pattern is lost
                          ["rapid+nova"] = true }                                                   -- too many shots
 local traits = {

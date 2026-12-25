@@ -519,7 +519,7 @@ test("Meteor without an enemy falls a bit ahead", function()
   start(5); until_roll("meteor", 0); list(13, { shot(S1, "uShellPlBuster", -1, 0) }); run(0.05); near((pos(S1)), -400, 1); near(angle(S1), -90)
 end)
 
-test("Legendary is never rolled at 0 percent, as in the table for now", function()
+test("Legendary is never rolled at 0 percent", function()
   LEGENDARY = 0; timers, records = {}, {}; load_script(); LEGENDARY = nil; start(5)
   for _ = 1, 2000 do run(5, 0.5); assert(not state().trait:find("+", 1, true)) end
 end)

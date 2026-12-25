@@ -144,7 +144,10 @@ Not tested: a real boss, long play, leaving a stage with Rapid on.
 IHX_Rnd traits (compared 2026-12-25): Heavy, Rapid, Giant's exist here in some form. Light, Wasted, Fairy's, Legendary
 change damage, energy per shot and fire rate. Energy per shot was not looked for in this game yet.
 
-## Legendary, 2026-12-25: only tested offline, off (`legendary_percent = 0`)
-- Planned for 5% of the rolls: two traits of different kinds (`kind` in the traits table: size, path, count, rapid, heavy, knockback).
+## Legendary, 2026-12-25 (seen in the game)
+- 5% of the rolls: two traits of different kinds (`kind` in the traits table: size, path, count, rapid, heavy, knockback).
 - Never together: Wild with Triple, Gemini or Nova (the pattern is lost), Rapid with Nova (too many shots).
-- Id in the overlay state: `a+b`. Not seen in the game yet.
+- Id in the overlay state: `a+b`.
+- Seen: Nova + Wave, Triple + Boomerang, Giant + Triple, Nova + Boomerang, Giant + Rocket, Giant + Nova, Giant + Mine,
+  Gemini + Wave, Heavy + Knockback, Triple + Meteor, Homing + Knockback, plus 48 s of random pairs. No errors, no jam
+  (also Rapid + Triple). Not every pair was tried.
