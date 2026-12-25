@@ -425,7 +425,7 @@ local function alive(a) return (readInteger(a + 0x10) or 0) &amp; 7 == 2 end
 local function same_object(a) return object_vtable[a] and alive(a) and readQword(a) == object_vtable[a] end
 local function poke(a, offset, v) if same_object(a) then writeFloat(a + offset, v) end end
 
-local LIST_HELPERS, LIST_ENEMIES, LIST_SHOTS, LIST_DIVE, LIST_SCREENS, LIST_EFFECTS, LIST_CAMERAS = 10, 11, 13, 14, 17, 21, 25
+local LIST_HELPERS, LIST_ENEMIES, LIST_PARTS, LIST_SHOTS, LIST_DIVE, LIST_SCREENS, LIST_EFFECTS, LIST_CAMERAS = 10, 11, 12, 13, 14, 17, 21, 25
 local function objects(list)
   local out, seen = {}, {}
   local m = resolve_manager()
@@ -945,11 +945,33 @@ local function grow_shot(a, s, now)
   grow_hit_area(a, s, times)
 end
 
-local function living_enemies()
-  local out = {}
-  for _, e in ipairs(objects(LIST_ENEMIES)) do
-    local hp = class_name(e) and readInteger(e + 0x183C, true)
-    if hp and hp &gt; 0 then out[#out + 1] = { x = readFloat(e + 0x50), y = readFloat(e + 0x54) } end
+-- The middle of the screen is the position of this object
+local function screen_camera()
+  local camera
+  for _, a in ipairs(objects(LIST_CAMERAS)) do if class_name(a) == "uFreeCamera" then camera = a end end
+  return camera
+end
+
+-- Blast Man's mid boss: the trains are not in the enemy list, and what is there stands invisible in the middle of the room
+local TRAIN, TRAIN_ROOM = "uEm051Ride", "uEm051"
+local function enemies_and_trains()
+  local out = objects(LIST_ENEMIES)
+  for _, a in ipairs(objects(LIST_PARTS)) do if class_name(a) == TRAIN then out[#out + 1] = a end end
+  return out
+end
+
+-- What Homing and Meteor aim at: living enemies on the screen
+local SCREEN_X, SCREEN_Y = 1500, 890       -- half of the screen and 100 more, game units
+local function visible_enemies()
+  local out, camera = {}, screen_camera()
+  local cx, cy = camera and readFloat(camera + 0x50), camera and readFloat(camera + 0x54)
+  for _, e in ipairs(enemies_and_trains()) do
+    local name = class_name(e)
+    local hp   = name and name ~= TRAIN_ROOM and readInteger(e + 0x183C, true)
+    if hp and hp &gt; 0 then
+      local x, y = readFloat(e + 0x50), readFloat(e + 0x54)
+      if not cx or math.abs(x - cx) &lt;= SCREEN_X and math.abs(y - cy) &lt;= SCREEN_Y then out[#out + 1] = { x = x, y = y } end
+    end
   end
   return out
 end
@@ -983,7 +1005,7 @@ end
 
 local function on_hit(e, name, hp, lost, now)          -- returns the new HP
   if hit_has.heavy and hp &gt; 1 then hp = math.max(1, hp - lost) end
-  if hit_has.knockback and hp &gt; 0 and not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name and not effects[e].top) then     -- bosses are never moved
+  if hit_has.knockback and hp &gt; 0 and name ~= TRAIN and not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name and not effects[e].top) then     -- bosses are never moved, trains stay on their rails
     local q = resolve_player_base()
     local before = effects[e] and effects[e].name == name and effects[e].home       -- hit again on the way down
     if is_mid_boss(e) and (enemy_hp[e].stands or 0) &gt;= 3 then return hp end
@@ -1021,8 +1043,7 @@ local function recoil(e, fx, now)
     if math.abs(fx.off) &gt; 60 and back &gt; 0.6 * math.abs(fx.off) then return "stands" end
     fx.own = x - fx.x
   end
-  local camera
-  for _, a in ipairs(objects(LIST_CAMERAS)) do if class_name(a) == "uFreeCamera" then camera = a end end
+  local camera = screen_camera()
   local own  = x - fx.off
   local most = camera and math.max(0, MID_BOSS_WAY - (own - readFloat(camera + 0x50)) * fx.way) or 0
   local part = t &lt; RECOIL_OUT and 1 - (1 - t / RECOIL_OUT) ^ 2 or math.max(0, 1 - (t - RECOIL_OUT) / RECOIL_BACK)
@@ -1035,7 +1056,7 @@ end
 local function hit_tick(now)
   local seen, going = {}, {}
   if (trait and (trait.has.heavy or trait.has.knockback)) or now &lt; hit_until or next(effects) then
-    for _, e in ipairs(objects(LIST_ENEMIES)) do
+    for _, e in ipairs(enemies_and_trains()) do
       object_vtable[e] = readQword(e)
       local name = class_name(e)
       local hp   = name and readInteger(e + 0x183C, true)
@@ -1258,7 +1279,7 @@ local function trait_tick()
   local seconds    = first and 0 or math.min(now - shots_time, 0.1)
   local live, enemies = {}, nil
   object_vtable = {}
-  local function near_enemies() enemies = enemies or living_enemies(); return enemies end
+  local function near_enemies() enemies = enemies or visible_enemies(); return enemies end
   for _, a in ipairs(objects(LIST_SHOTS)) do
     object_vtable[a] = readQword(a)
     local class = class_name(a)

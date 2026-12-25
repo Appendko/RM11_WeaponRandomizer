@@ -266,5 +266,12 @@ The path and multi-shot traits were recorded part by part on all their weapons (
 | Impact | `uEm022` | about 200 back, returns, stays on the floor |
 
 - Only Bounce was fought to the end with this version. Not visited: first fights of Block (camera 4) and Bounce.
-- From the code, not tested: Heavy and Homing look only at list 11, so the trains in Blast Man's stage get no Heavy damage and Homing may aim
-  at the invisible `uEm051` in the middle of the room.
+## Homing on the screen, and Blast Man's trains, 2026-12-25
+
+- Homing and Meteor aim only at living enemies on the screen: up to 1500 / 890 units from `uFreeCamera` (half of the screen and 100 more).
+  Without that object (not seen so far) every near enemy counts, as before. The camera position fits the picture in the normal stage too.
+- Blast Man's mid boss: `uEm051` (list 11) is an invisible object in the middle of the room and no target any more. The trains `uEm051Ride`
+  (list 12, 40 HP each) are targets and take Heavy damage. Knockback does not move them, they stay on the rails.
+- Measured in the game with the Buster. Enemy held above / below the screen: shots do not turn. On the screen: they turn by up to 119 degrees.
+  Trains, 14 s each: no trait 4 of 32 shots came near a train, Homing 24 of 30. Heavy: 3 shots, 12 HP instead of 6.
+  Fight ended with Homing + Heavy, the gate opened. No errors. Not tested in the game: Meteor with this version, other weapons on the trains.

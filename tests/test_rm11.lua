@@ -577,6 +577,25 @@ test("Homing ignores enemies far off the screen", function()
   start(5); until_roll("homing", 0); list(11, { enemy(E1, "uEm001", 100, 9000, 5) })
   list(13, { shot(S1, "uShellPlBuster") }); run(0.3); near(angle(S1), 0)
 end)
+-- how far a homing shot turned; the enemies are e, the screen is in the middle of cx, cy
+local function homed(e, cx, cy, parts, tr)
+  start(5); list(13, {}); run(0.1); until_roll(tr or "homing", 0); list(25, cx and { object(0x70020000, "uFreeCamera", cx, cy) } or {})
+  list(11, e); list(12, parts or {}); list(13, { shot(S1, "uShellPlBuster") }); run(0.4); return angle(S1)
+end
+test("Homing aims only at enemies on the screen", function()
+  near(homed({ enemy(E1, "uEm001", 100, 1000, 5) }, 0, 0), 0)              -- above the screen
+  near(homed({ enemy(E1, "uEm001", -1700, 100, 5) }, 0, 0), 0)             -- left of it
+  near(homed({ enemy(E1, "uEm001", 100, 1000, 5) }, 0, 500), 90, 8)        -- the same place, now on the screen
+  near(homed({ enemy(E1, "uEm001", 100, 1000, 5), enemy(E2, "uEm001", 100, -700, 5) }, 0, 0), -90, 8)
+end)
+test("Homing without a known screen still aims at near enemies", function() near(homed({ enemy(E1, "uEm001", 100, 1000, 5) }), 90, 8) end)
+-- Blast Man's mid boss: uEm051 stands invisible in the middle of the room, the trains uEm051Ride are in another list
+test("Homing aims at the trains of Blast Man's mid boss, not at the middle of the room", function()
+  near(homed({ enemy(E1, "uEm051", 100, 300, 40) }, 0, 0), 0)
+  near(homed({ enemy(E1, "uEm051", 100, 300, 40) }, 0, 0, { enemy(E2, "uEm051Ride", 100, -500, 40) }), -90, 8)
+  near(homed({}, 0, 0, { enemy(E2, "uEm051Ride", 100, -500, 0) }), 0)      -- defeated
+  near(homed({}, 0, 0, { enemy(E2, "uEm999Thing", 100, -500, 40) }), 0)    -- other objects of that list are no targets
+end)
 test("a shot keeps its trait after the next roll", function()
   start(5); until_roll("swift", 0); shot(S1, "uShellPlBuster"); list(13, { S1 }); run(0.05); until_roll("normal", 0)
   wr(S1 + 0x1430, "<f", 44.8); run(0.1); near(readFloat(S1 + 0x1430), 44.8 * 1.6, 0.1)
@@ -701,6 +720,12 @@ test("Knockback throws an enemy up and away from Mega Man, fast at first, but ne
   hit("knockback", 7, enemy(E1, "uEm001", -500, 50, 40), "uShellPlWe002", 4); run(0.12); local x, y = pos(E1); assert(x < -900 and y > 100, x)
   run(0.36); x, y = pos(E1); near(x, -1700, 5); near(y, 400, 12); assert(hp(E1) == 36)
   hit("knockback", 7, enemy(E2, "uEm900", 500, 50, 40), "uShellPlWe002", 4); run(1); near((pos(E2)), 500, 0.1)
+end)
+test("Heavy hits the trains of Blast Man's mid boss twice, Knockback leaves them on the rails", function()
+  local function train(tr) list(13, {}); run(0.2); hit(tr, 7, enemy(E2, "uEm001", 900, 0, 5), "uShellPlWe002", 0); list(12, { enemy(E1, "uEm051Ride", 500, 50, 40) }); wr(E1 + 0x1838, "<i4", 40)
+    list(25, { object(0x70020000, "uFreeCamera", 0, 0) }); run(0.05); wr(E1 + 0x183C, "<i4", 36); run(0.1); return hp(E1), (pos(E1)) end
+  local h, x = train("heavy"); assert(h == 32, h); near(x, 500)
+  h, x = train("knockback"); assert(h == 36, h); near(x, 500)
 end)
 -- (The user saw it: some enemies stayed up there. Flying ones have no gravity of their own.)
 test("Knockback: an enemy that stays up comes down to its old height", function()
