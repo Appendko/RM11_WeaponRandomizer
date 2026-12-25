@@ -265,7 +265,8 @@ The path and multi-shot traits were recorded part by part on all their weapons (
 | Torch | `uEm047` | recoils, jumps across the room, lands in the right place |
 | Impact | `uEm022` | about 200 back, returns, stays on the floor |
 
-- Only Bounce was fought to the end with this version. Not visited: first fights of Block (camera 4) and Bounce.
+- Only the second frog was fought to the end with this version. The first fights of Block (camera 4) and Bounce (camera 5) were seen later the
+  same day: same pattern, small recoil, the core of the frog came out and went back.
 ## Homing on the screen, and Blast Man's trains, 2026-12-25
 
 - Homing and Meteor aim only at living enemies on the screen: up to 1500 / 890 units from `uFreeCamera` (half of the screen and 100 more).
@@ -274,4 +275,5 @@ The path and multi-shot traits were recorded part by part on all their weapons (
   (list 12, 40 HP each) are targets and take Heavy damage. Knockback does not move them, they stay on the rails.
 - Measured in the game with the Buster. Enemy held above / below the screen: shots do not turn. On the screen: they turn by up to 119 degrees.
   Trains, 14 s each: no trait 4 of 32 shots came near a train, Homing 24 of 30. Heavy: 3 shots, 12 HP instead of 6.
-  Fight ended with Homing + Heavy, the gate opened. No errors. Not tested in the game: Meteor with this version, other weapons on the trains.
+  Fight ended with Homing + Heavy, the gate opened. No errors. Later the same day: Meteor 15 of 21 shots near a train; Homing with Block Dropper, Acid Barrier,
+  Chain Blast and Scramble Thunder also hits the trains.

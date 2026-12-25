@@ -44,7 +44,9 @@ function getAddress() return GAME end
 local CAVE, assembled = 0x72000000, 0
 local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF",
   [0x270C6D] = "E88EEDFFFF", [0x270D27] = "E804D9FFFF", [0x270D38] = "E8F3D8FFFF", [0x26022E] = "E8FDE30000" }   -- the last three: charged Buster shots with Power Gear
-local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD } }
+local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD },
+  [0x247E37] = { 0x74, 0x31 }, [0x247E53] = { 0x74, 0x15 }, [0x247E5C] = { 0xC6, 0x87, 0x02, 0x38, 0x00, 0x00, 0x01 } }
+local RUSH_LEAVES = { 0xC6, 0x87, 0x08, 0x00, 0x00, 0x00, 0x05 }   -- the old Rush: state 5, flies up
 local function calls_original()
   for a, s in pairs(CALLS) do for i = 0, 4 do if mem[GAME + a + i] ~= tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) then return false end end end
   return true
@@ -317,10 +319,10 @@ test("a weapon the player picked is left alone between rolls, also after a boss 
   assert(slot() == 2, slot())
 end)
 local function rush_is(nop)
-  for a, b in pairs(RUSH) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= (nop and 0x90 or v) then return false end end end
+  for a, b in pairs(RUSH) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= (nop and (a == 0x247E5C and RUSH_LEAVES[i] or 0x90) or v) then return false end end end
   return true
 end
-test("Rush keeps the weapon while the table is on, and the game's own code comes back", function()
+test("Rush keeps the weapon and a second call brings him at once while the table is on, and the game's own code comes back", function()
   start(1); assert(rush_is(true)); records[21].Active = false; assert(rush_is(false))
 end)
 test("Rapid lets Chain Blast throw several big bombs, and the game's own code comes back", function()
@@ -336,6 +338,33 @@ test("Rush: code that is not the known one is never written to", function()
 end)
 test("Rush: a table that was closed while on is put right by the next one", function()
   start(1); timers, records = {}, {}; load_script(); start(1); assert(rush_is(true)); records[21].Active = false; assert(rush_is(false))
+end)
+test("Rush: also when only one of the new places is not the known one, nothing is written", function()
+  mem[GAME + 0x247E5C + 2] = 0x03; start(1); assert(mem[GAME + 0x247E37] == 0x74 and mem[GAME + 0x26B873] == 0x0F and mem[GAME + 0x247E5C + 6] == 1)
+end)
+-- Rush waits (state 3) right beside Mega Man: the game itself changes Coil and Jet on the spot, faster than a new Rush comes down
+test("Rush: beside Mega Man the game's own quick change stays, everywhere else a new Rush comes at once", function()
+  local RUSH_OBJ = 0x70030000
+  local function own(x, y, state, name)               -- is the game's own jump there?
+    object(RUSH_OBJ, name or "uPl200", 1000 + x, 500 + y); mem[RUSH_OBJ + 8] = state; list(10, { RUSH_OBJ }); run(0.05)
+    local a, b = mem[GAME + 0x247E37], mem[GAME + 0x247E38]; assert(a == 0x74 and b == 0x31 or a == 0x90 and b == 0x90); return a == 0x74
+  end
+  start(1); wr(PLAYER + 0x50, "<f", 1000); wr(PLAYER + 0x54, "<f", 500)
+  assert(own(64, 0, 3)); assert(own(-64, 64, 3))
+  assert(not own(700, 0, 3)); assert(not own(0, 700, 3))              -- far away
+  for _, st in ipairs({ 1, 4, 5, 6 }) do assert(not own(64, 0, st)) end -- comes down, used, leaves
+  assert(own(64, 0, 3)); assert(not own(64, 0, 3, "uPl202"))           -- Beat
+  assert(own(64, 0, 3)); list(10, {}); run(0.05); assert(rush_is(true)) -- gone
+  assert(own(64, 0, 3)); records[21].Active = false; assert(rush_is(false)); run(0.1); assert(rush_is(false))
+end)
+test("Rush: the quick change does not touch code that is not the known one", function()
+  mem[GAME + 0x24AFAE] = 0x74; start(1); wr(PLAYER + 0x50, "<f", 1000); wr(PLAYER + 0x54, "<f", 500)
+  object(0x70030000, "uPl200", 1000, 500); mem[0x70030000 + 8] = 4; list(10, { 0x70030000 }); run(0.05); assert(mem[GAME + 0x247E37] == 0x74)
+end)
+-- Lua allows 200 local variables in the main part of a script; with more of them Cheat Engine does not load the table
+test("there is room for at least 10 more local variables", function()
+  local f = RM11_OPEN("lua/rm11.lua", "rb"); local text = f:read("a"); f:close()
+  assert(load(text .. ("\nlocal zz = 1"):rep(10)))
 end)
 test("the seed is shown", function()
   start(4321); assert(records[48].Description:find("4321", 1, true), records[48].Description)

@@ -158,6 +158,25 @@ Tested in the game 2026-12-25 (Coil and Jet, all weapons fired on the Jet, weapo
 | `game.exe + 0x24AFAE` | `75 3B` | 2 x `90` | waiting Rush: leaves when the weapon in use (`q + 0x3410`) is not 0 |
 | `game.exe + 0x24AF0C` | `75 DD` | 2 x `90` | Rush in use: the same check |
 
+### A second Rush at once
+
+Tested in the game 2026-12-25. `q + 0x3748` = the Rush that is there (`uPl200`: `+8` state 1 comes down, 3 waits, 4 used, 5/6 leaves; `+3850` 0 Coil, 1 Jet).
+The call is at `game.exe + 0x247D50`; it already has a part that lets go of the old Rush and makes a new one.
+
+| Address | Original | Patch | What it does |
+|---------|----------|-------|--------------|
+| `game.exe + 0x247E37` | `74 31` | 2 x `90` | called by key (`q + 0x37BC` = 11): skips that part. Original while Rush waits within 300 units of Mega Man |
+| `game.exe + 0x247E53` | `74 15` | 2 x `90` | the old Rush is not done yet: keep him |
+| `game.exe + 0x247E5C` | `C6 87 02 38 00 00 01` | `C6 87 08 00 00 00 05` | old Rush: flies up (state 5) instead of vanishing |
+
+| Case | Plain game | With the table |
+|------|-----------|----------------|
+| Coil jump, then Jet | ignored until Coil is gone, about 0.75 s | Jet beside Mega Man after 0.1 to 0.3 s, also in the air |
+| Rush far away, other Rush | changes on his old spot, far away | new one beside Mega Man in 0.4 s |
+| Rush far away, same Rush | only leaves | new one beside Mega Man in 0.4 s |
+| Rush beside Mega Man, other Rush | changes on the spot in 0.1 s | the same |
+| Rush beside Mega Man, same Rush | leaves | the same |
+
 ### Shop Unlock — Force All Items Available
 
 Patches all 11 conditional `set` instructions to `mov al, 1` + NOP (`B0 01 90`), making every locked shop item always appear as available.

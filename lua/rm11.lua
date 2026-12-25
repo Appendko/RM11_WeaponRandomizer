@@ -227,28 +227,48 @@ local function nothing_to_play()
 end
 
 -- Rush. The game goes back to the Buster when Rush is called, and Rush leaves when another weapon is in use. These three
--- jumps do that; without them Rush Coil and Rush Jet work with every weapon. Written only if all three are the known code.
+-- jumps do that; without them Rush Coil and Rush Jet work with every weapon.
+-- The last three: a second call sends the Rush that is there away and brings the new one at the same time (the game does
+-- that by itself only for calls from the weapon wheel in some states). Written only if all of it is the known code.
 local RUSH_CODE = {
   { 0x26B873, { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 } },   -- Rush was called: weapon 0
   { 0x24AFAE, { 0x75, 0x3B } },                           -- Rush waits:      weapon is not 0 -> leave
   { 0x24AF0C, { 0x75, 0xDD } },                           -- Rush is used:    weapon is not 0 -> leave
+  { 0x247E37, { 0x74, 0x31 } },                           -- called by key:   keep the Rush that is there
+  { 0x247E53, { 0x74, 0x15 } },                           -- he is not done:  keep him
+  { 0x247E5C, { 0xC6, 0x87, 0x02, 0x38, 0x00, 0x00, 0x01 }, { 0xC6, 0x87, 0x08, 0x00, 0x00, 0x00, 0x05 } },   -- old Rush: flies up, instead of vanishing
 }
-local function no_jumps(code, on)                      -- on: take the jumps out; off: put them back
+local function no_jumps(code, on)                      -- on: take the jumps out (or write the third entry); off: put them back
   local base = getAddress("game.exe")
   if base == 0 then return end
   for _, c in ipairs(code) do
     local now, game, ours = readBytes(base + c[1], #c[2], true), true, true
     if not now then return end
-    for i, v in ipairs(c[2]) do game, ours = game and now[i] == v, ours and now[i] == 0x90 end
+    for i, v in ipairs(c[2]) do game, ours = game and now[i] == v, ours and now[i] == (c[3] and c[3][i] or 0x90) end
     if not game and not ours then return end
   end
   for _, c in ipairs(code) do
     local bytes = {}
-    for i, v in ipairs(c[2]) do bytes[i] = on and 0x90 or v end
+    for i, v in ipairs(c[2]) do bytes[i] = on and (c[3] and c[3][i] or 0x90) or v end
     writeBytes(base + c[1], table.unpack(bytes))
   end
 end
 local function rush_keeps_weapon(on) no_jumps(RUSH_CODE, on) end
+-- Rush waits right beside Mega Man: there the game's own way is the fastest one, Coil and Jet change on the spot (and the same
+-- call sends him away). So the first of the last three jumps comes back for that time.
+local function rush_tick()
+  local RUSH_NEAR = 300                    -- game units; he comes down 64 in front of Mega Man
+  local base, q = getAddress("game.exe"), resolve_player_base()
+  if base == 0 or not q or readSmallInteger(base + 0x247E53) ~= 0x9090 then return end      -- our code is not in the game
+  local near = false
+  for _, a in ipairs(objects(LIST_HELPERS)) do
+    if class_name(a) == "uPl200" and readByte(a + 8) == 3 then                             -- 3: waits
+      near = math.abs(readFloat(a + 0x50) - readFloat(q + 0x50)) < RUSH_NEAR and math.abs(readFloat(a + 0x54) - readFloat(q + 0x54)) < RUSH_NEAR
+    end
+  end
+  local now, want = readSmallInteger(base + 0x247E37), near and 0x3174 or 0x9090
+  if now ~= want and (now == 0x3174 or now == 0x9090) then writeSmallInteger(base + 0x247E37, want) end
+end
 -- Chain Blast with Power Gear: a big bomb that is still there stops the next one. Taken out while Rapid is on.
 local BIG_BOMB_CODE = { { 0x26C2A4, { 0x0F, 0x84, 0x4F, 0xFE, 0xFF, 0xFF } } }
 
@@ -707,8 +727,8 @@ local function enemies_and_trains()
 end
 
 -- What Homing and Meteor aim at: living enemies on the screen
-local SCREEN_X, SCREEN_Y = 1500, 890       -- half of the screen and 100 more, game units
 local function visible_enemies()
+  local SCREEN_X, SCREEN_Y = 1500, 890       -- half of the screen and 100 more, game units
   local out, camera = {}, screen_camera()
   local cx, cy = camera and readFloat(camera + 0x50), camera and readFloat(camera + 0x54)
   for _, e in ipairs(enemies_and_trains()) do
@@ -762,8 +782,8 @@ end
 
 -- Some enemies have no gravity of their own and would stay up there: bring them back to their old height. Left alone
 -- when the game makes them fall, and a floor stops them. Returns true while it goes on.
-local FALL_WAIT, FALL_SPEED, FALL_FASTER = 0.1, 1500, 3500          -- seconds; game units per second; and per second more
 local function come_down(e, fx, now)
+  local FALL_WAIT, FALL_SPEED, FALL_FASTER = 0.1, 1500, 3500          -- seconds; game units per second; and per second more
   local y, seconds = readFloat(e + 0x54), math.min(now - (fx.last or now), 0.1)
   local own = y - (fx.y or y)                             -- how the game moved it since the last tick
   fx.last, fx.y = now, y
@@ -1104,6 +1124,7 @@ local function trait_tick()
   end
   hit_tick(now)
   rapid_tick()
+  rush_tick()
   if triple_flag then writeInteger(triple_flag, extra_shots()) end
 end
 

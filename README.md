@@ -26,7 +26,7 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 - **Off:** All locks are released and the randomizer stops.
 
 While it is on, the Awakener Chip stays active, so weapons don't use energy. All weapons are unlocked; enter a stage
-after turning it on so the game picks them up. Rush Coil and Rush Jet can be called and used with every weapon. Every shop item is on sale at a low price.
+after turning it on so the game picks them up. Rush Coil and Rush Jet can be called and used with every weapon, and a second call brings the new Rush at once, also in the middle of a Coil jump. Every shop item is on sale at a low price.
 
 Two optional checkboxes: **AutoCharge** (also with the normal gear) and **Auto-Restore Consumables at Shop**.
 
