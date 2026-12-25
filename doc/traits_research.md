@@ -171,10 +171,14 @@ change damage, energy per shot and fire rate. Energy per shot was not looked for
   Lua error, slowest tick 5 ms. The crash was not made to happen again with the old code, so the proof is the dump and the offline test.
 
 ## Real boss and leaving a stage, 2026-12-25 (seen in the game)
-- Block Man is class `uEm800`, 56 HP. Knockback does not move him, all traits hit him. Not tested: the 10 s gear pause when he falls
-  (he was kept alive so the stage was not won and nothing was saved).
+- Block Man is class `uEm800`, 56 HP. Knockback does not move him, all traits hit him.
+- When he falls: 17.4 s from the last hit until Mega Man is gone. The game sets the gear to Normal and keeps it there. The old
+  pause of 10 s (since v0.6) was too short: in a Power Gear roll the table and the game then changed the gear back and forth, seen
+  as flashing. Now the pause lasts until Mega Man leaves the stage, at most 20 s. Seen in the game with a limit of 30 s: no change
+  of the gear in the whole scene. Not tested: boss rush, where the stage goes on.
 - His big form only takes damage at the red core. Homing aims at his feet, so from the ground it never hits; with jumps it hits
-  about as often as other shots. Nova hits the core from the ground.
+  about as often as other shots. Nova hits the core from the ground. His object holds no point near the core (about 530 to 585
+  above his feet), only his middle, so better aim would need a rule just for this form.
 - Leaving a stage with Rapid on: the doubled limit stays in the game's memory and is put back in the next stage. With Rapid still on it
   is not doubled twice.
 - All weapons only appear when a stage is entered after the table was turned on, not after losing a life.

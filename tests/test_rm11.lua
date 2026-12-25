@@ -143,6 +143,7 @@ local function load_script()
   if FORCE then                                      -- { a, b }: every roll is this Legendary
     local n; code, n = code:gsub("= pick_trait%(weapon, dice%)", "= legendary(FORCE[1], FORCE[2])"); assert(n == 1)
   end
+  BOSS_PAUSE = tonumber(code:match("local BOSS_PAUSE = (%d+)")) or 10
   assert(load(code, "@lua/rm11.lua"))()
 end
 local function new_game()
@@ -195,9 +196,20 @@ test("a dead boss pauses the gear control, also with an enemy behind it in the l
   list(11, { enemy(E1, "uEm800", 0, 0, 0), enemy(E2, "uEm001", 0, 0, 5) }); run(0.2); mem[GEAR + 0x4B8] = 1; run(0.2)
   assert(mem[GEAR + 0x4B8] == 1)
 end)
-test("the pause after a boss ends after 10 seconds", function()
+test("the pause after a boss lasts through the whole victory scene", function()
   start(1); until_roll(nil, nil, "Normal")
-  list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(9); mem[GEAR + 0x4B8] = 1; run(2)
+  list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(3); list(11, {})
+  for _ = 1, 8 do run(1); mem[GEAR + 0x4B8] = 1; run(0.2); assert(mem[GEAR + 0x4B8] == 1); mem[GEAR + 0x4B8] = 3 end
+  assert(BOSS_PAUSE > 12.6)
+end)
+test("the pause after a boss ends when Mega Man leaves the stage", function()
+  start(1); until_roll(nil, nil, "Normal")
+  list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(3); list(11, {}); list(9, {}); q(MGR + 0x1D0, 0); run(1)
+  list(9, { 0x20000000 }); until_roll(nil, nil, "Normal"); run(0.2); mem[GEAR + 0x4B8] = 1; run(0.2); assert(mem[GEAR + 0x4B8] == 3)
+end)
+test("the pause after a boss has an end, also when the stage goes on", function()
+  start(1); until_roll(nil, nil, "Normal")
+  list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(BOSS_PAUSE - 1); mem[GEAR + 0x4B8] = 1; run(2)
   until_roll(nil, nil, "Normal"); run(0.2); assert(mem[GEAR + 0x4B8] == 3)
 end)
 test("a living boss does not pause the gear control", function()

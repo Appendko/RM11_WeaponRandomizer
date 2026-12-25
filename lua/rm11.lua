@@ -97,7 +97,9 @@ local new_interval   = 1000
 local lock_charge         = false
 local autocharge_flag     = nil
 local inv_base            = nil
+local BOSS_PAUSE = 20                   -- seconds (Block Man's victory scene: 17.4); the pause ends earlier when Mega Man leaves the stage
 local boss_suppress_until = 0
+local boss_player = nil                 -- the player object when the boss fell
 local shop_discount_addr  = nil
 local SHOP_DISC_ORIG  = "48 C1 FA 17 48 8B C2 48 C1 E8 3F 48 03 D0"
 local SHOP_DISC_PATCH = "48 33 D2 BA A9 1F 1D 6B 90 90 90 90 90 90"
@@ -302,18 +304,19 @@ local function write_stream()
   if f then f:write(js) f:close() end
 end
 
--- What the gear control has to respect right now: player_dead, boss_dying (first 10 s after a boss falls)
+-- What the gear control has to respect right now: player_dead, boss_dying (victory scene after a boss)
 local function gear_hold()
   local q = resolve_player_base()
   local player_dead = q and readInteger(q + 0x183C) == 0         -- q+0x183C: player HP
   local hp = boss_hp()
   if hp then
     if hp < 1 then
-      if boss_suppress_until == 0 then boss_suppress_until = os.clock() + 10 end
+      if boss_suppress_until == 0 then boss_suppress_until, boss_player = os.clock() + BOSS_PAUSE, q end
     else
       boss_suppress_until = 0  -- boss alive, reset
     end
   end
+  if boss_suppress_until > 0 and q ~= boss_player then boss_suppress_until = -1 end      -- the stage is over
   return player_dead, boss_suppress_until > 0 and os.clock() < boss_suppress_until
 end
 
