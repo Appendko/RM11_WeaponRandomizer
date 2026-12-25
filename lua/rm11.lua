@@ -378,7 +378,7 @@ local function write_stream()
   if f then f:write(js) f:close() end
 end
 
--- What the gear control has to respect right now: player_dead, boss_dying (victory scene after a boss)
+-- What the gear control has to respect right now: player_dead, hands_off (victory scene after a boss, new weapon shown)
 local function gear_hold()
   local q = resolve_player_base()
   local player_dead = q and readInteger(q + 0x183C) == 0         -- q+0x183C: player HP
@@ -391,7 +391,7 @@ local function gear_hold()
     end
   end
   if boss_suppress_until > 0 and q ~= boss_player then boss_suppress_until = -1 end      -- the stage is over
-  return player_dead, boss_suppress_until > 0 and os.clock() < boss_suppress_until
+  return player_dead, scene_id() == 22 or boss_suppress_until > 0 and os.clock() < boss_suppress_until   -- 22: the game shows a new weapon with and without gear
 end
 
 local function lock_state()
@@ -400,6 +400,7 @@ local function lock_state()
   local q    = resolve_player_base()
 
   local player_dead, boss_suppress = gear_hold()
+  local playing = q and in_control(q)   -- on only when Mega Man can move: else the game resets it and it comes on (and sounds) twice
   -- Beat rescue check (q+0x2E98 float ~= 0) is off on purpose
 
   if p then
@@ -418,18 +419,15 @@ local function lock_state()
       -- no action: let cutscene play freely
     else
       if lock_charge then
-        -- if gear_type == 0 or gear_type == 3 then writeByte(gear_type_addr, 1) end
-        if gear_type == 0 or gear_type == 3 then writeByte(gear_type_addr, 1) end
+        if playing and (gear_type == 0 or gear_type == 3) then writeByte(gear_type_addr, 1) end
       else
         if gear_type == 0 or gear_type == 1 then writeByte(gear_type_addr, 3) end
       end
     end
   end
-  if lock_charge and not player_dead and not boss_suppress then
-    if q then
-      writeFloat(q + 0x35A8, 100.0)  -- charge gauge
-      writeByte(q + 0x35AC, 2)       -- charge level: full charge
-    end
+  if lock_charge and playing and not player_dead and not boss_suppress then
+    writeFloat(q + 0x35A8, 100.0)  -- charge gauge
+    writeByte(q + 0x35AC, 2)       -- charge level: full charge
   end
 end
 
@@ -575,7 +573,7 @@ local function randomize()
   local player_dead, boss_suppress = gear_hold()
   if not player_dead and not boss_suppress then
     local gear = resolve_gear_base()
-    if gear then writeByte(gear + 0x4B8, lock_charge and 1 or 3) end       -- gear type
+    if gear and (not lock_charge or player and in_control(player)) then writeByte(gear + 0x4B8, lock_charge and 1 or 3) end  -- gear type
     if player and not lock_charge then writeByte(player + 0x35AC, 0) end   -- charge level
   end
   local af = get_autocharge_flag()

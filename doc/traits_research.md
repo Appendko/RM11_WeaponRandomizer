@@ -197,7 +197,7 @@ Measured on all seven weapons with Giant, plain and Giant next to each other, no
 - The life value of an explosion can be 0 at first and be set a moment later. That looked like a new shot and doubled it twice.
 - Growing on Chain Blast: the explosion starts at its normal size and grows by itself, it does not go on from the bomb.
 - The other weapons were already right in all phases. Acid Barrier: only the shot, not the barrier (on purpose).
-- Not tested in the game: Heavy and Knockback hits by the Torch dive (offline tests only).
+- Heavy and Knockback hits by the Torch dive: tested in the game on 2026-12-26, see the last section.
 
 ## Rocket, second version (2026-12-25)
 
@@ -205,7 +205,7 @@ Measured on all seven weapons with Giant, plain and Giant next to each other, no
 - Now: 0.07 s at normal speed out of the arm, almost hanging (0.08 times) until 0.4 s, then 2.5 times within 0.12 s. Without the first
   part the shots hung inside the arm cannon and piled up there.
 - Measured in the game, normal shots of Buster (single, fast, charged), Acid, Chain, Thunder and Bounce. Buster: plain 1345 units after 0.5 s,
-  Rocket 520; after 0.8 s plain 2153, Rocket 2499. Not tested with this version: Power Gear, hits on enemies.
+  Rocket 520; after 0.8 s plain 2153, Rocket 2499. Power Gear and hits on bosses: 2026-12-26, see the last section.
 
 ## Every trait on every part of an attack (2026-12-25)
 
@@ -227,7 +227,7 @@ The path and multi-shot traits were recorded part by part on all their weapons (
   Now they come back to their old height in about 0.5 s, unless the game makes them fall or a floor holds them.
 - Stress test: 14 heavy pairs, constant fire for 1 minute, up to 241 objects, no crash. It found one bug (a fire that got the memory of a
   fireball was taken for the old shot), fixed.
-- Not tested in the game: Knockback on enemies that walk on the ground with this version, a boss with this version.
+- Knockback on walking enemies and on Robot Masters: tested on 2026-12-26, see the last section.
 
 ## Knockback and mid bosses, 2026-12-25
 
@@ -277,3 +277,20 @@ The path and multi-shot traits were recorded part by part on all their weapons (
   Trains, 14 s each: no trait 4 of 32 shots came near a train, Homing 24 of 30. Heavy: 3 shots, 12 HP instead of 6.
   Fight ended with Homing + Heavy, the gate opened. No errors. Later the same day: Meteor 15 of 21 shots near a train; Homing with Block Dropper, Acid Barrier,
   Chain Blast and Scramble Thunder also hits the trains.
+
+## Robot Masters, Rush in tight places, gear noise, 2026-12-26
+
+- Played with alpha 4: Impact Man, Torch Man, Block Man (both forms), Tundra Man (`uEm805`), all to the end. No errors, no crash.
+  The time stops in the intro (all four); in the victory and new weapon scenes it was watched after Impact Man.
+- Knockback does not move Torch, Impact and Tundra Man: same range and biggest step as without a trait. Homing hits Impact and Torch Man.
+  Heavy left Impact Man at 1 HP, the next hit defeated him. Rocket hits bosses, seldom at close range (1 hit in 8-9 s), also with Power Gear.
+- Knockback on ordinary enemies: a walking one lands on the floor and walks on, a flying one goes back to its height.
+- Torch dive: plain 6 per hit, Heavy 6 + 6. Knockback throws the enemy about 900 units, up about 150.
+- Second Rush call on a ladder, in a low corridor, at a wall, while falling, in the fights with Block Man and Tundra Man:
+  3 Rush at once at most, always ends beside Mega Man.
+- Gear noise with Power Gear. Every change of the gear type was logged (nobody listened to the sound). The table turned the gear on:
+  - twice after a death and twice after a boss stage, while Mega Man could not move: the game puts it back to Normal in between;
+  - every 3 s in the scene that shows a new weapon: the game shows the weapon with and without gear there.
+  Now Power Gear (and the full charge) comes on only when Mega Man can move, and the table leaves the gear alone in the new weapon scene.
+  Seen after the change: once after a death, once at the start of a stage, only the game's own changes in the new weapon scene.
+- Not tested: boss rush, Wily stages, Acid, Blast, Bounce and Fuse Man himself.
