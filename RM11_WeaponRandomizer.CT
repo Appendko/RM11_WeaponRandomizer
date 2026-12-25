@@ -3,7 +3,7 @@
   <CheatEntries>
     <CheatEntry>
       <ID>21</ID>
-      <Description>""v0.7 alpha 3 -- press CTRL-A to start --""</Description>
+      <Description>""v0.7 alpha 4 -- press CTRL-A to start --""</Description>
       <VariableType>Auto Assembler Script</VariableType>
       <AssemblerScript>[ENABLE]
 // Shop unlock: force all 11 conditional items to always appear as available (set → mov al,1 + NOP)
@@ -259,7 +259,7 @@ if (getCEVersion==nil) or (getCEVersion()&lt;RequiredCEVersion) then
   closeCE()
 end
 
-local VERSION = "v0.7 alpha 3"      -- change it only for a release, not for a push; tools/build_ct.py also puts it into the table's top line
+local VERSION = "v0.7 alpha 4"      -- change it only for a release, not for a push; tools/build_ct.py also puts it into the table's top line
 local minimum_delay = 30   -- sec; the same number twice: always this long
 local maximum_delay = 30   -- sec
 local minimum_weapon =  0

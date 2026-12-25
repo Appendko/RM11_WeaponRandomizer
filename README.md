@@ -49,7 +49,7 @@ Every roll has a trait. All but Normal change the shots. The trait is shown on t
 | Giant | Twice as big in every phase (also explosions and the Torch dive), hits a bigger area | x | x | x | x | x | x | x | | |
 | Wild | Each shot flies off at its own angle | x | x | x | x | | x | x | | |
 | Swift | 1.6 times as fast | x | x | x | x | x | x | x | | |
-| Homing | Turns toward the nearest enemy | x | x | x | x | | x | x | | |
+| Homing | Turns toward the nearest enemy on the screen | x | x | x | x | | x | x | | |
 | Heavy | Hits take double HP; the last hit has to be a normal one | x | x | x | x | x | x | x | x | x |
 | Rapid | No wait between shots; shots still on the screen never stop the next one | x | x | x | x | | x | x | | x |
 | Wave | Swings up and down | x | x | x | x | | x | x | | |
@@ -59,7 +59,7 @@ Every roll has a trait. All but Normal change the shots. The trait is shown on t
 | Knockback | Throws enemies up and away, then they come down again; mid bosses only recoil a little, bosses are not moved | x | x | x | x | x | x | x | x | x |
 | Rocket | Flies out, almost stops in the air for a moment, then shoots off 2.5 times as fast | x | | x | x | x | x | x | | |
 | Mine | Slows down and drifts | x | x | x | | | x | x | | |
-| Meteor | Falls from the sky onto the nearest enemy | x | | x | x | | x | | | |
+| Meteor | Falls from the sky onto the nearest enemy on the screen | x | | x | x | | x | | | |
 | Gemini | Two shots side by side | x | | x | x | | x | x | | |
 | Nova | Six shots: a fan over the upper half on the ground, all around in the air | x | | x | x | | | x | | |
 
