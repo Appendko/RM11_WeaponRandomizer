@@ -128,12 +128,13 @@ local function enemy(a, name, x, y, hp) object(a, name, x, y); wr(a + 0x183C, "<
 local function shot(a, name, dx, dy, speed)
   object(a, name, 100, 100)
   for i = 0, 2 do wr(a + 0x70 + 4 * i, "<f", 1) end
-  wr(a + 0x1404, "<f", 300); wr(a + 0x1420, "<f", dx or 1); wr(a + 0x1424, "<f", dy or 0); wr(a + 0x1430, "<f", speed or 44.8)
+  wr(a + 0x6C, "<f", 1); wr(a + 0x1404, "<f", 300); wr(a + 0x1420, "<f", dx or 1); wr(a + 0x1424, "<f", dy or 0); wr(a + 0x1430, "<f", speed or 44.8)
   return a
 end
 local function load_script()
   local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local code = f:read("a"); f:close()
   local on; code, on = code:gsub("legendary_percent = %d+", "legendary_percent = " .. (LEGENDARY or 5)); assert(on == 1)
+  code, on = code:gsub("local new_nova = false", "local new_nova = true"); assert(on <= 1)
   if FORCE then                                      -- { a, b }: every roll is this Legendary
     local n; code, n = code:gsub("= pick_trait%(weapon, dice%)", "= legendary(FORCE[1], FORCE[2])"); assert(n == 1)
   end
@@ -476,10 +477,36 @@ test("Gemini fires two shots side by side", function()
   list(13, { shot(S1, "uShellPlBuster"), shot(S2, "uShellPlBuster") }); run(0.05)
   local _, a = pos(S1); local _, b = pos(S2); near(math.abs(a - b), 90, 1); near((a + b) / 2, 100, 1)
 end)
-test("Nova fires six shots in all directions", function()
-  start(5); until_roll("nova", 3); run(0.02); assert(readInteger(CAVE) == 5); local l, a = {}, {}
-  for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe007") end; list(13, l); run(0.05)
-  for i = 1, 6 do a[i] = angle(l[i]) % 360 end; table.sort(a); for i = 1, 6 do near(a[i], (i - 1) * 60, 1) end
+local function jumping() frame = function() writeFloat(PLAYER + 0x54, readFloat(PLAYER + 0x54) + 9) end end
+local function six(class) local l = {}; for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, class) end; list(13, l); return l end
+local function sorted_angles(l) local a = {}; for i, x in ipairs(l) do a[i] = math.floor(angle(x) + 0.5) % 360 end; table.sort(a); return table.concat(a, " ") end
+test("Nova in the air fires six shots all around", function()
+  start(5); until_roll("nova", 3); jumping(); run(0.2); assert(readInteger(CAVE) == 5); local l = six("uShellPlWe007"); run(0.05)
+  assert(sorted_angles(l) == "0 60 120 180 240 300", sorted_angles(l))
+end)
+test("Nova on the ground uses the upper half, so no shot is lost in the floor", function()
+  for _, way in ipairs({ 1, -1 }) do
+    start(5); until_roll("nova", 0); run(0.2); local l = six("uShellPlBuster"); for _, a in ipairs(l) do wr(a + 0x1420, "<f", way) end; run(0.05)
+    assert(sorted_angles(l) == "0 36 72 108 144 180", sorted_angles(l)); list(13, {}); run(0.1)
+  end
+end)
+local function picture(a)                            -- where the picture points; it was made for the first direction
+  local z, w = readFloat(a + 0x68), readFloat(a + 0x6C); near(z * z + w * w, 1, 0.001); return math.deg(2 * math.atan(z, w))
+end
+test("the picture of a Buster shot turns with its direction", function()
+  start(5); until_roll("nova", 0); run(0.2); local l = six("uShellPlBuster"); run(0.05)
+  for _, a in ipairs(l) do near((picture(a) - angle(a) + 180) % 360, 180, 0.5) end; list(13, {}); run(0.1)
+  until_roll("wave", 0); list(13, { shot(S1, "uShellPlBuster") })
+  for _ = 1, 20 do run(1 / 60); near(picture(S1), angle(S1), 0.5) end
+end)
+test("a picture that the game made for the left side is turned from there", function()
+  start(5); until_roll("wave", 0); shot(S1, "uShellPlBuster", -1, 0); wr(S1 + 0x64, "<f", 1); wr(S1 + 0x6C, "<f", 0); list(13, { S1 }); run(0.05)
+  local th = math.rad((angle(S1) - 180) / 2)         -- turn around z after the half turn around y
+  near(math.abs(readFloat(S1 + 0x60) * math.sin(th) * -1 + readFloat(S1 + 0x64) * math.cos(th)), 1, 0.001)
+end)
+test("pictures of other weapons and of straight shots are left alone", function()
+  start(5); until_roll("wave", 5); list(13, { shot(S1, "uShellPlWe003") }); run(0.1); near(readFloat(S1 + 0x68), 0)
+  until_roll("swift", 0); list(13, { shot(S2, "uShellPlBuster") }); writes = {}; run(0.1); assert(not writes[S2 + 0x68])
 end)
 test("Triple on Bounce Ball fans out whole groups of balls", function()
   start(5); until_roll("triple", 5); run(0.02); assert(readInteger(CAVE) == 2); local l, n = {}, {}
@@ -526,7 +553,7 @@ end)
 -- ---- Legendary: two traits at once --------------------------------------------------------------
 local function both(a, b, slot) FORCE = { a, b }; timers, records = {}, {}; load_script(); start(5); until_roll(a .. "+" .. b, slot) end
 test("Legendary Nova + Wave: six directions, each one swings", function()
-  both("nova", "wave", 0); run(0.02); assert(readInteger(CAVE) == 5); local l, lo, hi = {}, {}, {}
+  both("nova", "wave", 0); jumping(); run(0.2); assert(readInteger(CAVE) == 5); local l, lo, hi = {}, {}, {}
   for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlBuster"); lo[i], hi[i] = 999, -999 end; list(13, l); run(0.03)
   for _ = 1, 60 do run(1 / 60); for i = 1, 6 do local d = (angle(l[i]) - 60 * (i - 1) + 180) % 360 - 180; lo[i], hi[i] = math.min(lo[i], d), math.max(hi[i], d) end end
   for i = 1, 6 do assert(lo[i] < -50 and hi[i] > 50 and lo[i] > -61 and hi[i] < 61, i .. ": " .. lo[i] .. " " .. hi[i]) end
@@ -535,6 +562,9 @@ test("Legendary Triple + Meteor: three shots fall in a fan from above the enemy"
   both("triple", "meteor", 0); list(11, { enemy(E1, "uEm001", 800, 60, 5) })
   list(13, { shot(S1, "uShellPlBuster"), shot(S2, "uShellPlBuster"), shot(S3, "uShellPlBuster") }); run(0.05)
   local a = { angle(S1), angle(S2), angle(S3) }; table.sort(a); near(a[1], -102); near(a[2], -90); near(a[3], -78); near((pos(S2)), 800, 1)
+end)
+test("Legendary Nova + Meteor uses the full circle, also on the ground", function()
+  both("nova", "meteor", 0); run(0.2); local l = six("uShellPlBuster"); run(0.05); assert(sorted_angles(l) == "30 90 150 210 270 330", sorted_angles(l))
 end)
 test("Legendary Heavy + Knockback does both on one hit", function()
   both("heavy", "knockback", 7); list(11, { enemy(E1, "uEm001", 500, 50, 40) }); list(13, { shot(S1, "uShellPlWe002") }); run(0.1)

@@ -151,3 +151,10 @@ change damage, energy per shot and fire rate. Energy per shot was not looked for
 - Seen: Nova + Wave, Triple + Boomerang, Giant + Triple, Nova + Boomerang, Giant + Rocket, Giant + Nova, Giant + Mine,
   Gemini + Wave, Heavy + Knockback, Triple + Meteor, Homing + Knockback, plus 48 s of random pairs. No errors, no jam
   (also Rapid + Triple). Not every pair was tried.
+
+## Nova, second version: only tested offline, off (`new_nova = false`)
+- First version: six directions, 60 degrees apart, but the Buster pictures all keep pointing the way Mega Man faces, and two shots
+  fly into the floor (seen in the demo clip).
+- New: on the ground the six shots use the upper half, 36 degrees apart; in the air (height changed in the last 0.06 s) all around.
+- New: the picture of every bent Buster shot is turned with its direction (rotation `+60`, a quaternion; 0 0 0 1 in a saved
+  shot flying right). Not seen in the game: whether the game draws it that way or resets it.

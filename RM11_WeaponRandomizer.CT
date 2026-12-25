@@ -312,6 +312,8 @@ local BACK_AFTER, BACK_TURN  = 0.35, 900             -- Boomerang: seconds; degr
 local GROW_SPEED, GROW_MAX   = 2.5, 3                -- times its size per second; largest size
 local TRIPLE_ANGLE = { [0] = 12, [2] = 12, [3] = 12, [5] = 15, [6] = 12 }   -- degrees, per weapon slot
 local GEMINI_GAP   = 45                                     -- game units up and down
+local new_nova = false                                      -- turned pictures, Nova on the ground: off until seen in the game
+local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between shots: all around; upper half on the ground
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
 local ROCKET_FROM, ROCKET_TO, ROCKET_TIME = 0.25, 2.5, 0.6
@@ -759,8 +761,28 @@ local function turn(a, x, y, angle)
   writeFloat(a + 0x1424, x * s + y * c)
 end
 
+-- The picture of a Buster shot does not follow its direction, so it is turned with it (rotation: quaternion at +60).
+local function turn_picture(a, s)
+  local x, y = readFloat(a + 0x1420), readFloat(a + 0x1424)
+  local half = math.atan(s.fx * y - s.fy * x, s.fx * x + s.fy * y) / 2       -- from the first direction to this one
+  if not s.turned and math.abs(half) &lt; 0.001 then return end
+  s.turned = s.turned or { readFloat(a + 0x60), readFloat(a + 0x64), readFloat(a + 0x68), readFloat(a + 0x6C) }
+  local q, n, c = s.turned, math.sin(half), math.cos(half)
+  writeFloat(a + 0x60, c * q[1] - n * q[2]); writeFloat(a + 0x64, c * q[2] + n * q[1])
+  writeFloat(a + 0x68, c * q[3] + n * q[4]); writeFloat(a + 0x6C, c * q[4] - n * q[3])
+end
+
+local ground = { y = nil, since = 0 }                  -- how long Mega Man has been at the same height
+local function watch_ground(now)
+  local q = resolve_player_base()
+  local y = q and readFloat(q + 0x54)
+  if not y or not ground.y or math.abs(y - ground.y) &gt; 0.5 then ground.since = now end
+  ground.y = y
+end
+
 local function start_shot(a, s, now)
   s.born, s.dx, s.dy = now, readFloat(a + 0x1420), readFloat(a + 0x1424)
+  s.fx, s.fy = s.dx, s.dy
   s.x, s.y = readFloat(a + 0x50), readFloat(a + 0x54)
   if s.has.giant then
     for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
@@ -922,7 +944,10 @@ local function spread_volley(now)
     local n    = (i - 1) * groups // #v.shots
     if shots[a] == s and groups &gt; 1 then
       local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
-      if v.trait == "nova" then turn(a, s.dx, s.dy, math.rad(60 * n))
+      if v.trait == "nova" then
+        if new_nova and now - ground.since &gt; 0.06 and not s.has.meteor then
+          turn(a, s.dx, s.dy, math.rad(NOVA_GROUND * n) * (s.dx &lt; 0 and -1 or 1))
+        else turn(a, s.dx, s.dy, math.rad(NOVA_ANGLE * n)) end
       elseif v.trait == "triple" then
         turn(a, s.dx, s.dy, math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n))
       elseif v.trait == "gemini" and length &gt; 0 then
@@ -1026,7 +1051,11 @@ local function trait_tick()
     end
   end
   shots, shots_time = live, now
+  watch_ground(now)
   spread_volley(now)
+  for a, s in pairs(shots) do
+    if new_nova and s.slot == 0 and next(s.has) then turn_picture(a, s) end
+  end
   hit_tick(now)
   rapid_tick()
   if triple_flag then writeInteger(triple_flag, extra_shots()) end
