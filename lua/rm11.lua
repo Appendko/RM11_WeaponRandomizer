@@ -25,23 +25,26 @@ local weapon_names = {
 -- Weapon traits: a random extra that changes the shots of the weapon and is seen on them.
 -- "slots" lists only the weapons on which the trait was seen to work (doc/traits_research.md).
 local no_trait_percent = 30          -- on weapons that can have a trait
+local legendary_percent = 0          -- two traits at once, of different kinds; 0 until seen in the game, then 5
+local never_together = { ["wild+triple"] = true, ["wild+gemini"] = true, ["wild+nova"] = true,     -- the pattern is lost
+                         ["rapid+nova"] = true }                                                   -- too many shots
 local traits = {
-  { id = "giant", name = "Giant", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "wild", name = "Wild", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
-  { id = "swift", name = "Swift", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
-  { id = "homing", name = "Homing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "heavy", name = "Heavy", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rapid", name = "Rapid", slots = { [0] = true, [1] = true, [3] = true, [5] = true, [6] = true, [8] = true } },
-  { id = "wave", name = "Wave", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
-  { id = "boomerang", name = "Boomerang", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
-  { id = "grow", name = "Growing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "triple", name = "Triple", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "knockback", name = "Knockback", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rocket", name = "Rocket", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
-  { id = "mine", name = "Mine", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
-  { id = "meteor", name = "Meteor", slots = { [0] = true, [2] = true, [3] = true, [5] = true } },
-  { id = "gemini", name = "Gemini", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "nova", name = "Nova", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
+  { id = "giant", name = "Giant", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "wild", name = "Wild", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "swift", name = "Swift", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
+  { id = "homing", name = "Homing", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "heavy", name = "Heavy", kind = "heavy", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
+  { id = "rapid", name = "Rapid", kind = "rapid", slots = { [0] = true, [1] = true, [3] = true, [5] = true, [6] = true, [8] = true } },
+  { id = "wave", name = "Wave", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "boomerang", name = "Boomerang", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
+  { id = "grow", name = "Growing", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "triple", name = "Triple", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "knockback", name = "Knockback", kind = "knockback", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
+  { id = "rocket", name = "Rocket", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
+  { id = "mine", name = "Mine", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
+  { id = "meteor", name = "Meteor", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "gemini", name = "Gemini", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "nova", name = "Nova", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
 }
 local GIANT_SIZE   = 2.0
 local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
@@ -85,7 +88,7 @@ local gauge_timer    = createTimer(nil)
 local shop_timer     = createTimer(nil)
 local trait_timer    = createTimer(nil)
 local weapon         = 0
-local trait          = nil           -- entry of traits, or nil
+local trait          = nil           -- entry of traits or a Legendary (id "a+b"), or nil; "has" lists the ids
 local seed           = 0             -- the whole run follows from this number
 local typed_seed     = nil           -- used for the next start only
 local roll_count     = 0
@@ -427,10 +430,38 @@ local function trait_possible(tr, slot)
   return tr.slots[slot] and (not EXTRA_SHOTS[tr.id] or triple_flag)
 end
 
+for _, tr in ipairs(traits) do tr.has = { [tr.id] = true } end
+local function legendary(a, b)
+  local names = {}
+  for _, tr in ipairs(traits) do names[tr.id] = tr.name end
+  return { id = a .. "+" .. b, name = "Legendary " .. names[a] .. " + " .. names[b], has = { [a] = true, [b] = true } }
+end
+
+local function extra_shots()         -- how many more shots per press
+  for id, n in pairs(EXTRA_SHOTS) do if trait and trait.has[id] then return n end end
+  return 0
+end
+
 local function pick_trait(slot, dice)
   local can = {}
   for _, tr in ipairs(traits) do if trait_possible(tr, slot) then can[#can + 1] = tr end end
-  if #can == 0 or dice(1, 100) <= no_trait_percent then return nil end
+  local luck = dice(1, 100)
+  if #can == 0 or luck <= no_trait_percent then return nil end
+  if luck <= no_trait_percent + legendary_percent then
+    local pairs_ = {}
+    for i, a in ipairs(can) do
+      for j = i + 1, #can do
+        local b = can[j]
+        if a.kind ~= b.kind and not never_together[a.id .. "+" .. b.id] and not never_together[b.id .. "+" .. a.id] then
+          pairs_[#pairs_ + 1] = { a, b }
+        end
+      end
+    end
+    if #pairs_ > 0 then
+      local two = pairs_[dice(1, #pairs_)]
+      return legendary(two[1].id, two[2].id)
+    end
+  end
   return can[dice(1, #can)]
 end
 
@@ -477,19 +508,24 @@ end
 local function start_shot(a, s, now)
   s.born, s.dx, s.dy = now, readFloat(a + 0x1420), readFloat(a + 0x1424)
   s.x, s.y = readFloat(a + 0x50), readFloat(a + 0x54)
-  if s.trait == "giant" then
+  if s.has.giant then
     for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
-  elseif s.trait == "swift" then
+  end
+  if s.has.swift then
     if MOVE_SPEED[s.slot] then s.way = SWIFT_SPEED else s.speed = readFloat(a + 0x1430) * SWIFT_SPEED end
-  elseif s.trait == "rocket" and not MOVE_SPEED[s.slot] then
+  end
+  if s.has.rocket and not MOVE_SPEED[s.slot] then
     s.full = readFloat(a + 0x1430)
-  elseif s.trait == "wild" then
+  end
+  if s.has.wild then
     turn(a, s.dx, s.dy,
       math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1))
-  elseif s.trait == "grow" then
+  end
+  if s.has.grow then
     s.size = {}
     for i = 0, 2 do s.size[i] = readFloat(a + 0x70 + 4 * i) end
-  elseif s.trait == "homing" then
+  end
+  if s.has.homing then
     s.speed = readFloat(a + 0x1430) * HOMING_SPEED
     s.steer_until = now + HOMING_TIME
   end
@@ -539,15 +575,13 @@ end
 
 -- Traits that act on a hit: an enemy lost HP while a shot with such a trait was around. The script's own HP changes
 -- never count as a hit. At least 1 HP stays, so the game itself handles every defeat.
-local HIT_TRAITS = { heavy = true, knockback = true }
-local hit_trait, hit_until = nil, 0
+local hit_has, hit_until = {}, 0       -- the traits of the last such shot
 local enemy_hp = {}                  -- enemy -> { name, hp }
 local effects  = {}                  -- enemy -> { name, start, done, way }: Knockback, goes on after the next roll
 
 local function on_hit(e, name, hp, lost, now)          -- returns the new HP
-  if hit_trait == "heavy" then return hp > 1 and math.max(1, hp - lost) or hp end
-  if hp < 1 then return hp end
-  if not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name) then     -- bosses are never moved
+  if hit_has.heavy and hp > 1 then hp = math.max(1, hp - lost) end
+  if hit_has.knockback and hp > 0 and not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name) then     -- bosses are never moved
     local q = resolve_player_base()
     effects[e] = { name = name, start = now, done = 0, way = q and readFloat(e + 0x50) < readFloat(q + 0x50) and -1 or 1 }
   end
@@ -556,7 +590,7 @@ end
 
 local function hit_tick(now)
   local seen, going = {}, {}
-  if (trait and HIT_TRAITS[trait.id]) or now < hit_until or next(effects) then
+  if (trait and (trait.has.heavy or trait.has.knockback)) or now < hit_until or next(effects) then
     for _, e in ipairs(objects(LIST_ENEMIES)) do
       local name = class_name(e)
       local hp   = name and readInteger(e + 0x183C, true)
@@ -609,7 +643,7 @@ end
 
 local function rapid_tick()
   local q = resolve_player_base()
-  if not (q and trait and trait.id == "rapid") then return restore_limits() end
+  if not (q and trait and trait.has.rapid) then return restore_limits() end
   local number = weapon == 0 and 0 or readInteger(q + 0x3550 + 4 * weapon)
   if not number or number > 8 then return end
   if readFloat(q + 0x3580 + 4 * number) > 0 then writeFloat(q + 0x3580 + 4 * number, 0.0) end
@@ -637,11 +671,12 @@ local function spread_volley(now)
       if v.trait == "nova" then turn(a, s.dx, s.dy, math.rad(60 * n))
       elseif v.trait == "triple" then
         turn(a, s.dx, s.dy, math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n))
-      elseif length > 0 then
+      elseif v.trait == "gemini" and length > 0 then
         local gap, nx, ny = GEMINI_GAP * (2 * n - 1), -s.dy / length, s.dx / length
         s.x, s.y = readFloat(a + 0x50) + gap * nx, readFloat(a + 0x54) + gap * ny
         writeFloat(a + 0x50, s.x); writeFloat(a + 0x54, s.y)
       end
+      if v.trait ~= "gemini" then s.dx, s.dy = readFloat(a + 0x1420), readFloat(a + 0x1424) end    -- Wave swings around it
     end
   end
 end
@@ -653,9 +688,9 @@ local function move_shot(s, x, y, now)
   local mx, my = x - s.x, y - s.y
   if math.abs(mx) + math.abs(my) > 400 then return x, y end          -- the game put it somewhere else
   local times = s.way or 1
-  if s.trait == "rocket" and MOVE_SPEED[s.slot] then times = rocket_speed(now - s.born) end
+  if s.has.rocket and MOVE_SPEED[s.slot] then times = rocket_speed(now - s.born) end
   x, y = s.x + mx * times, s.y + my * times
-  if s.trait == "wave" and MOVE_SWING[s.slot] then
+  if s.has.wave and MOVE_SWING[s.slot] then
     local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
     local swing  = SWING * math.sin((now - s.born) * WAVE_SPEED * 2 * math.pi)
     if length > 0 then
@@ -677,12 +712,14 @@ local function trait_tick()
     if life then
       local s = shots[a]
       if not s or life > s.life then                    -- new shot (the game uses addresses again)
-        s = { trait = not first and trait and slot == weapon and trait.id or nil, slot = slot }
+        s = { has = not first and trait and slot == weapon and trait.has or {}, slot = slot }
         start_shot(a, s, now)
-        if EXTRA_SHOTS[s.trait or ""] then
-          if not volley or volley.trait ~= s.trait then volley = { time = now, trait = s.trait, slot = slot, shots = {} } end
+        if s.has.triple or s.has.gemini or s.has.nova then
+          local id = s.has.triple and "triple" or s.has.gemini and "gemini" or "nova"
+          if not volley or volley.trait ~= id then volley = { time = now, trait = id, slot = slot, shots = {} } end
           volley.shots[#volley.shots + 1] = { a = a, s = s }
-        elseif s.trait == "meteor" then
+        end
+        if s.has.meteor then
           local best, tx, ty = HOMING_RANGE, s.x + (s.dx < 0 and -1 or 1) * METEOR_AHEAD, s.y
           for _, e in ipairs(near_enemies()) do
             local d = math.sqrt((e.x - s.x) ^ 2 + (e.y - s.y) ^ 2)
@@ -690,21 +727,23 @@ local function trait_tick()
           end
           s.x, s.y = tx, ty + METEOR_UP
           writeFloat(a + 0x50, s.x); writeFloat(a + 0x54, s.y)
-          turn(a, math.sqrt(s.dx ^ 2 + s.dy ^ 2), 0, math.rad(-90))
+          s.dx, s.dy = 0, -math.sqrt(s.dx ^ 2 + s.dy ^ 2)
+          turn(a, s.dx, s.dy, 0)
         end
       end
       s.life  = life
       live[a] = s
       if s.speed and s.speed > 0 then writeFloat(a + 0x1430, s.speed) end   -- 0: the game speeds it up itself
-      if s.trait == "giant" then grow_hit_area(a, s, GIANT_SIZE) end
-      if HIT_TRAITS[s.trait or ""] then hit_trait, hit_until = s.trait, now + 0.1 end
-      if s.trait == "grow" then
+      if s.has.giant then grow_hit_area(a, s, GIANT_SIZE) end
+      if s.has.heavy or s.has.knockback then hit_has, hit_until = s.has, now + 0.1 end
+      if s.has.grow then
         local times = math.min(1 + GROW_SPEED * (now - s.born), GROW_MAX)
         for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, s.size[i] * times) end
         grow_hit_area(a, s, times)
-      elseif s.trait == "wave" and not MOVE_SWING[slot] then
+      end
+      if s.has.wave and not MOVE_SWING[slot] then
         turn(a, s.dx, s.dy, math.rad(WAVE_ANGLE) * math.cos((now - s.born) * WAVE_SPEED * 2 * math.pi))
-      elseif s.trait == "boomerang" and now - s.born > BACK_AFTER and not s.back then
+      elseif s.has.boomerang and now - s.born > BACK_AFTER and not s.back then
         local q = resolve_player_base()
         if q then
           local home = { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 }   -- the height of the Buster
@@ -714,7 +753,7 @@ local function trait_tick()
       if s.steer_until and now < s.steer_until then steer(a, near_enemies(), seconds) end
       if s.full and s.full > 0 then
         writeFloat(a + 0x1430, s.full * rocket_speed(now - s.born))
-      elseif s.trait == "mine" and now - s.born > MINE_AFTER then
+      elseif s.has.mine and now - s.born > MINE_AFTER then
         if slot == 1 then
           if readFloat(a + 0x1430) > 0 then writeFloat(a + 0x1430, MINE_BLOCK) end
         elseif MOVE_SPEED[slot] then s.way = MINE_SPEED
@@ -724,7 +763,7 @@ local function trait_tick()
         end
       end
       local x, y = readFloat(a + 0x50), readFloat(a + 0x54)
-      if s.way or s.trait == "rocket" and MOVE_SPEED[slot] or s.trait == "wave" and MOVE_SWING[slot] then
+      if s.way or s.has.rocket and MOVE_SPEED[slot] or s.has.wave and MOVE_SWING[slot] then
         local nx, ny = move_shot(s, x, y, now)
         if nx ~= x or ny ~= y then writeFloat(a + 0x50, nx); writeFloat(a + 0x54, ny) end
         x, y = nx, ny
@@ -736,7 +775,7 @@ local function trait_tick()
   spread_volley(now)
   hit_tick(now)
   rapid_tick()
-  if triple_flag then writeInteger(triple_flag, trait and EXTRA_SHOTS[trait.id] or 0) end
+  if triple_flag then writeInteger(triple_flag, extra_shots()) end
 end
 
 math.randomseed(os.time())

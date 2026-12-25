@@ -60,7 +60,8 @@ Some weapons can roll a trait that changes their shots. The trait is shown on th
 | Gemini | Two shots side by side (charged Buster shots stay single) | x | | x | x | | x | x | | |
 | Nova | Six shots in all directions (charged Buster shots stay single) | x | | x | x | | | x | | |
 
-About 30% of all rolls have no trait. On Acid Barrier the traits work on the shot, not on the barrier.
+About 30% of all rolls have no trait.
+On Acid Barrier the traits work on the shot, not on the barrier.
 
 ### Seed
 
@@ -98,7 +99,7 @@ To add a new language, copy `overlay/weapons.js`, rename it `overlay/weapons.XX.
 ```
 RM11_WeaponRandomizer.CT  — Cheat Engine table (load this)
 lua/rm11.lua              — the table's Lua code; edit here, then run: python tools/build_ct.py
-tests/test_rm11.lua       — offline tests, no game needed: lua tests/test_rm11.lua
+tests/test_rm11.lua       — offline tests, no game needed: sh tests/run_all.sh
 overlay/
   overlay.html            — OBS browser source overlay
   weapons.js              — English weapon names

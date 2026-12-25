@@ -1,5 +1,5 @@
 -- Offline test of lua/rm11.lua with a fake Cheat Engine and fake game memory. No game needed.
--- Run from the repo root:  lua tests/test_rm11.lua
+-- Run from the repo root:  lua tests/test_rm11.lua        (or one part of it: lua tests/test_rm11.lua 1/4)
 local GAME = 0x140000000
 local mem, now = {}, 1000.0
 os.clock = function() return now end
@@ -133,10 +133,15 @@ local function shot(a, name, dx, dy, speed)
 end
 local function load_script()
   local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local code = f:read("a"); f:close()
+  local on; code, on = code:gsub("legendary_percent = %d+", "legendary_percent = " .. (LEGENDARY or 5)); assert(on == 1)
+  if FORCE then                                      -- { a, b }: every roll is this Legendary
+    local n; code, n = code:gsub("= pick_trait%(weapon, dice%)", "= legendary(FORCE[1], FORCE[2])"); assert(n == 1)
+  end
   assert(load(code, "@lua/rm11.lua"))()
 end
 local function new_game()
-  mem, writes, timers, records, frame, typed = {}, {}, {}, {}, nil, nil
+  mem, writes, timers, records, frame, typed, FORCE = {}, {}, {}, {}, nil, nil, nil
+  now = 1000.0
   vtables, nclass = {}, 0
   for _, p in ipairs({ { 0xC3EFA8, MGR }, { 0xB87A58, GEAR }, { 0xC3F710, INV }, { 0xB87690, SCENE } }) do q(GAME + p[1], p[2]) end
   zero(MGR, 0x500); zero(PLAYER, 0x3800); zero(GEAR, 0x500); zero(INV + 0x3A00, 0x300); zero(SCENE, 0x60)
@@ -151,7 +156,7 @@ local function start(seed)
 end
 local function state()
   local s = stream
-  return { trait = s:match('"trait":"(%w*)"'), slot = tonumber(s:match('"icon":(%d+)')), gear = s:match('"gear":"([%w ]+)"'), text = s }
+  return { trait = s:match('"trait":"([%w+]*)"'), slot = tonumber(s:match('"icon":(%d+)')), gear = s:match('"gear":"([%w ]+)"'), text = s }
 end
 local function until_roll(trait, slot, gear)         -- let time pass until the overlay shows this roll
   for _ = 1, 20000 do
@@ -226,21 +231,32 @@ test("a cancelled or bad seed is ignored", function()
   typed = nil; r.Active = true; typed = "abc"; r.Active = false; r.Active = true
   start(); run(1); assert(state().slot)
 end)
-test("traits only appear on weapons where they work; about 30% of those rolls have none", function()
-  start(5); local with, without, seen, last = 0, 0, {}, nil
+test("traits only appear on weapons where they work; about 30% of those rolls have none, 5% are Legendary", function()
+  start(5); local with, without, seen, last = 0, 0, {}, nil; local both, pair_slots = 0, {}
   local ok = { giant = "0123456", wild = "01235", swift = "012345", homing = "012356", heavy = "012345678", rapid = "013568",
     wave = "01235", boomerang = "0125", grow = "0123456", triple = "02356", knockback = "012345678", rocket = "02345", mine = "0125",
     meteor = "0235", gemini = "02356", nova = "0236" }
   for _ = 1, 9000 do
     run(5, 0.5); local s = state(); local id = records[21].Description
-    if s.trait ~= "" then
+    if s.trait:find("+", 1, true) then
+      local a, b = s.trait:match("^(%w+)%+(%w+)$"); assert(a ~= b)
+      for _, x in ipairs({ a, b }) do assert(ok[x]:find(s.slot, 1, true), x .. " on slot " .. s.slot) end
+      for _, set in ipairs({ " wild swift homing wave boomerang rocket mine meteor ", " triple gemini nova ", " giant grow " }) do
+        assert(not (set:find(" " .. a .. " ", 1, true) and set:find(" " .. b .. " ", 1, true)), s.trait)
+      end
+      assert(not (s.trait:find("wild") and (s.trait:find("triple") or s.trait:find("gemini") or s.trait:find("nova"))), s.trait)
+      assert(not (s.trait:find("rapid") and s.trait:find("nova")), s.trait)
+      if id ~= last then both = both + 1 end; pair_slots[s.slot] = true
+      assert(id:find("Legendary", 1, true), id)
+    elseif s.trait ~= "" then
       assert(ok[s.trait] and ok[s.trait]:find(s.slot, 1, true), s.trait .. " on slot " .. s.slot); seen[s.trait .. s.slot] = true
     end
     if id ~= last then if s.trait == "" then without = without + 1 else with = with + 1 end end
     last = id
   end
   for tr, slots in pairs(ok) do for c in slots:gmatch(".") do assert(seen[tr .. c], tr .. " never came on slot " .. c) end end
-  near(without / (with + without), 0.30, 0.03)
+  near(without / (with + without), 0.30, 0.03); near(both / (with + without), 0.05, 0.015)
+  for slot = 0, 8 do assert(pair_slots[slot], "no Legendary on slot " .. slot) end
 end)
 test("the table line shows the trait", function()
   start(5); until_roll("giant", 0); assert(records[21].Description:find("Giant Mega Buster", 1, true), records[21].Description)
@@ -503,6 +519,39 @@ test("Meteor without an enemy falls a bit ahead", function()
   start(5); until_roll("meteor", 0); list(13, { shot(S1, "uShellPlBuster", -1, 0) }); run(0.05); near((pos(S1)), -400, 1); near(angle(S1), -90)
 end)
 
+test("Legendary is never rolled at 0 percent, as in the table for now", function()
+  LEGENDARY = 0; timers, records = {}, {}; load_script(); LEGENDARY = nil; start(5)
+  for _ = 1, 2000 do run(5, 0.5); assert(not state().trait:find("+", 1, true)) end
+end)
+-- ---- Legendary: two traits at once --------------------------------------------------------------
+local function both(a, b, slot) FORCE = { a, b }; timers, records = {}, {}; load_script(); start(5); until_roll(a .. "+" .. b, slot) end
+test("Legendary Nova + Wave: six directions, each one swings", function()
+  both("nova", "wave", 0); run(0.02); assert(readInteger(CAVE) == 5); local l, lo, hi = {}, {}, {}
+  for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlBuster"); lo[i], hi[i] = 999, -999 end; list(13, l); run(0.03)
+  for _ = 1, 60 do run(1 / 60); for i = 1, 6 do local d = (angle(l[i]) - 60 * (i - 1) + 180) % 360 - 180; lo[i], hi[i] = math.min(lo[i], d), math.max(hi[i], d) end end
+  for i = 1, 6 do assert(lo[i] < -50 and hi[i] > 50 and lo[i] > -61 and hi[i] < 61, i .. ": " .. lo[i] .. " " .. hi[i]) end
+end)
+test("Legendary Triple + Meteor: three shots fall in a fan from above the enemy", function()
+  both("triple", "meteor", 0); list(11, { enemy(E1, "uEm001", 800, 60, 5) })
+  list(13, { shot(S1, "uShellPlBuster"), shot(S2, "uShellPlBuster"), shot(S3, "uShellPlBuster") }); run(0.05)
+  local a = { angle(S1), angle(S2), angle(S3) }; table.sort(a); near(a[1], -102); near(a[2], -90); near(a[3], -78); near((pos(S2)), 800, 1)
+end)
+test("Legendary Heavy + Knockback does both on one hit", function()
+  both("heavy", "knockback", 7); list(11, { enemy(E1, "uEm001", 500, 50, 40) }); list(13, { shot(S1, "uShellPlWe002") }); run(0.1)
+  wr(E1 + 0x183C, "<i4", 36); run(1); assert(hp(E1) == 32, hp(E1)); near((pos(E1)), 1700, 5)
+end)
+test("Legendary Giant + Swift: size and speed", function()
+  both("giant", "swift", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.1); near(readFloat(S1 + 0x70), 2); near(readFloat(S1 + 0x1430), 44.8 * 1.6)
+end)
+test("Legendary Rapid + Triple: more shots at once and three per press", function()
+  zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
+  both("rapid", "triple", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6 and readInteger(CAVE) == 2)
+end)
+
+local part, parts = (arg[1] or "1/1"):match("^(%d+)/(%d+)$")
+local mine = {}
+for i, t in ipairs(tests) do if (i - part) % parts == 0 then mine[#mine + 1] = t end end
+tests = mine
 for _, t in ipairs(tests) do
   local ok, err = pcall(function() new_game(); t[2]() end)
   script_running = false

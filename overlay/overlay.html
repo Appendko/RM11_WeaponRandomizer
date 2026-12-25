@@ -69,8 +69,9 @@ body {
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: pre;
 }
+.trait.two { font-size: 17px; line-height: 1.25; padding: 2px 8px 3px; }   /* Legendary: two lines */
 
 .weapon-name {
   font-size: 36px;
@@ -220,10 +221,12 @@ function frame() {
 
     weaponIcon.src            = state.icon + '.webp';
     weaponName.textContent    = weaponNames[state.icon] || '—';
-    var tr = TRAITS[state.trait];
-    traitBadge.style.display  = tr ? '' : 'none';
-    traitBadge.textContent    = tr ? (tr[lang] || tr.en) : '';
-    traitBadge.style.color    = tr ? tr.color : '';
+    // "a" or, for a Legendary, "a+b"
+    var trs = (state.trait || '').split('+').map(function (id) { return TRAITS[id]; }).filter(Boolean);
+    traitBadge.style.display  = trs.length ? '' : 'none';
+    traitBadge.textContent    = (trs.length > 1 ? '\u2605 ' : '') + trs.map(function (t) { return t[lang] || t.en; }).join('\n+ ');
+    traitBadge.className      = trs.length > 1 ? 'trait two' : 'trait';
+    traitBadge.style.color    = trs.length > 1 ? '#ffd83d' : trs.length ? trs[0].color : '';
     gearState.textContent     = state.gear;
     gearState.className       = 'gear-state ' + (isPower ? 'state-power' : 'state-normal');
     timeLabel.textContent     = (state.interval / 1000).toFixed(1) + ' s';
