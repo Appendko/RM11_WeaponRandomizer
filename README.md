@@ -86,6 +86,7 @@ The `overlay/` folder contains a browser-based bar you can add to OBS or any str
 5. Check **Transparent background**.
 
 The overlay reads the randomizer state automatically while the CT is active. When the randomizer is off it shows a dim placeholder.
+The bar and the seconds count down to the next roll. While the time stops, the bar is grey and says "paused".
 
 ### Language
 
