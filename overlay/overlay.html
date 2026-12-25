@@ -209,7 +209,7 @@ function frame() {
     barActive.style.display   = 'none';
     barInactive.style.display = 'flex';
   } else {
-    var elapsed   = performance.now() - loadedAt;
+    var elapsed   = state.paused ? 0 : performance.now() - loadedAt;
     var remaining = Math.max(0, state.remaining - elapsed);
     var pct       = (remaining / (state.maximum || 10000) * 100).toFixed(2);
     var isPower   = state.gear === 'Power Gear';

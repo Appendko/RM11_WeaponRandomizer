@@ -44,6 +44,7 @@ function getAddress() return GAME end
 local CAVE, assembled = 0x72000000, 0
 local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF",
   [0x270C6D] = "E88EEDFFFF" }
+local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD } }
 local function calls_original()
   for a, s in pairs(CALLS) do for i = 0, 4 do if mem[GAME + a + i] ~= tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) then return false end end end
   return true
@@ -160,6 +161,8 @@ local function new_game()
   assembled = 0; 
   for a, s in pairs(CALLS) do for i = 0, 4 do mem[GAME + a + i] = tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) end end
   list(9, { object(0x20000000, "uPlayer") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
+  mem[PLAYER + 0x2A10] = 1                           -- Mega Man can be controlled
+  for a, b in pairs(RUSH) do writeBytes(GAME + a, table.unpack(b)) end
   load_script()
 end
 local function start(seed)
@@ -259,6 +262,71 @@ test("the table line shows the version when it is off, also in the file itself",
   start(1); run(1); records[21].Active = false; assert(records[21].Description == line, records[21].Description)
   f = assert(RM11_OPEN("RM11_WeaponRandomizer.CT", "rb")); local ct = f:read("a"); f:close()
   assert(ct:find('<Description>"' .. line .. '"</Description>', 1, true), "not in the CT")
+end)
+-- ---- the time stops while Mega Man cannot be controlled ---------------------------------------------
+local function left() return tonumber(stream:match('"remaining":(%d+)')) end
+local function paused() return stream:match('"paused":(%a+)') == "true" end
+local function time_stops(begin, finish)             -- 60 s: no roll, and the rest of the time is kept
+  start(1); until_roll(nil, nil, "Normal"); run(1); begin(); run(0.5)
+  local before = left(); writes = {}; run(60, 0.05)
+  assert(paused(), "not shown as paused"); near(left(), before, 1); assert(not writes[PLAYER + 0x341C], "a roll happened")
+  finish(); run(0.5); assert(not paused()); assert(left() < before); run(11, 0.05); assert(writes[PLAYER + 0x341C], "no roll after it")
+end
+local function time_runs(begin)
+  start(1); until_roll(nil, nil, "Normal"); begin(); writes = {}; run(11, 0.05); assert(not paused()); assert(writes[PLAYER + 0x341C], "no roll")
+end
+test("the time stops during a boss intro, a gate and READY", function()
+  time_stops(function() mem[PLAYER + 0x2A10] = 0 end, function() mem[PLAYER + 0x2A10] = 1 end)
+end)
+for _, name in ipairs({ "uGUISubScreen", "uGUIOption" }) do
+  test("the time stops in the menu " .. name, function()
+    time_stops(function() list(17, { object(E1, "uGUIFadeDraw"), object(E2, name) }) end, function() list(17, { E1 }) end)
+  end)
+end
+test("the time stops without a stage", function()
+  time_stops(function() list(9, {}) end, function() list(9, { PLAYER }) end)
+end)
+test("the time stops while the game shows a new weapon, and the weapon there is left alone", function()
+  time_stops(function() list(9, {}); run(1); wr(SCENE + 0x50, "<i4", 22); wr(PLAYER + 0x341C, "<I4", 1); list(9, { PLAYER }) end,
+    function() assert(readInteger(PLAYER + 0x341C) == 1); wr(SCENE + 0x50, "<i4", 2) end)
+end)
+test("the time runs on while Mega Man is dead", function()
+  time_runs(function() wr(PLAYER + 0x183C, "<i4", 0); mem[PLAYER + 0x2A10] = 0 end)
+end)
+test("the time runs on while Beat carries Mega Man", function()
+  time_runs(function() mem[PLAYER + 0x2A10] = 0; list(10, { object(E1, "uPlayer::uShotPosition"), object(E2, "uPl202") }) end)
+end)
+test("the time runs on with Rush", function() time_runs(function() list(10, { object(E2, "uPl200") }) end) end)
+
+-- ---- weapon after a new life, Rush ----------------------------------------------------------------
+local function slot() return readInteger(PLAYER + 0x341C) end
+test("after a death Mega Man gets the rolled weapon back when he can be controlled again", function()
+  start(5); until_roll(nil, 3); wr(PLAYER + 0x183C, "<i4", 0); mem[PLAYER + 0x2A10] = 0; run(0.2)
+  wr(PLAYER + 0x183C, "<i4", 28); wr(PLAYER + 0x341C, "<I4", 0); run(0.3); assert(slot() == 0, "too early")
+  mem[PLAYER + 0x2A10] = 1; run(0.2); assert(slot() == state().slot and slot() == 3, slot())
+end)
+test("a new stage starts with the rolled weapon", function()
+  start(5); until_roll(nil, 6); list(9, {}); run(1); wr(PLAYER + 0x341C, "<I4", 0); mem[PLAYER + 0x2A10] = 0; list(9, { PLAYER }); run(1)
+  mem[PLAYER + 0x2A10] = 1; run(0.2); assert(slot() == 6, slot())
+end)
+test("a weapon the player picked is left alone between rolls, also after a boss intro", function()
+  start(5); until_roll(nil, 3); wr(PLAYER + 0x341C, "<I4", 2); run(0.3); mem[PLAYER + 0x2A10] = 0; run(1); mem[PLAYER + 0x2A10] = 1; run(0.3)
+  assert(slot() == 2, slot())
+end)
+local function rush_is(nop)
+  for a, b in pairs(RUSH) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= (nop and 0x90 or v) then return false end end end
+  return true
+end
+test("Rush keeps the weapon while the table is on, and the game's own code comes back", function()
+  start(1); assert(rush_is(true)); records[21].Active = false; assert(rush_is(false))
+end)
+test("Rush: code that is not the known one is never written to", function()
+  mem[GAME + 0x24AFAE] = 0x74; start(1); assert(mem[GAME + 0x24AFAE] == 0x74 and mem[GAME + 0x24AFAF] == 0x3B)
+  assert(mem[GAME + 0x26B873] == 0x0F and mem[GAME + 0x24AF0C] == 0x75, "only all together")
+  records[21].Active = false; assert(mem[GAME + 0x24AFAE] == 0x74)
+end)
+test("Rush: a table that was closed while on is put right by the next one", function()
+  start(1); timers, records = {}, {}; load_script(); start(1); assert(rush_is(true)); records[21].Active = false; assert(rush_is(false))
 end)
 test("the seed is shown", function()
   start(4321); assert(records[48].Description:find("4321", 1, true), records[48].Description)
@@ -445,12 +513,13 @@ end)
 test("Rapid does not write to settings that are gone", function()
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
   start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6)
-  list(9, {}); wr(PARAM + 0xC, "<i4", 77); until_roll("", 0); run(0.1); assert(readInteger(PARAM + 0xC) == 77)
+  list(9, {}); wr(PARAM + 0xC, "<i4", 77); run(1); assert(readInteger(PARAM + 0xC) == 77)
 end)
 test("Rapid puts the limit back in the next stage when the stage was left while it was on", function()
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
   start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6)
-  list(9, {}); until_roll("", 0); run(1); list(9, { PLAYER }); run(0.1); assert(readInteger(PARAM + 0xC) == 3, readInteger(PARAM + 0xC))
+  list(9, {}); run(1); list(9, { PLAYER }); run(0.1); assert(readInteger(PARAM + 0xC) == 6, readInteger(PARAM + 0xC))   -- not 12
+  until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0xC) == 3, readInteger(PARAM + 0xC))
 end)
 test("Rapid also works for the Buster settings", function()
   zero(PARAM, 0xA00); zero(PARAM + 0x1000, 0x100); q(PLAYER + 0x2E70, PARAM + 0x1000); q(PARAM + 0x1080, PARAM)

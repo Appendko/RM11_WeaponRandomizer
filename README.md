@@ -20,11 +20,13 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 |--------|--------|
 | Toggle randomizer on/off | `Ctrl + A` |
 
-- **On:** The randomizer immediately picks a weapon and gear state, then switches every 30 seconds.
+- **On:** The randomizer immediately picks a weapon and gear state, then switches every 30 seconds of play. The time
+  stops while there is nothing to play: menus, stage select, READY, boss gates and intros, the scene after a boss. It runs
+  on while Mega Man is dead and while Beat carries him. After a death he gets the rolled weapon back.
 - **Off:** All locks are released and the randomizer stops.
 
 While it is on, the Awakener Chip stays active, so weapons don't use energy. All weapons are unlocked; enter a stage
-after turning it on so the game picks them up. Every shop item is on sale at a low price.
+after turning it on so the game picks them up. Rush Coil and Rush Jet can be called and used with every weapon. Every shop item is on sale at a low price.
 
 Two optional checkboxes: **AutoCharge** (also with the normal gear) and **Auto-Restore Consumables at Shop**.
 

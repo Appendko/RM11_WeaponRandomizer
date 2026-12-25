@@ -3,7 +3,7 @@
   <CheatEntries>
     <CheatEntry>
       <ID>21</ID>
-      <Description>""v0.7 alpha 2 -- press CTRL-A to start --""</Description>
+      <Description>""v0.7 alpha 3 -- press CTRL-A to start --""</Description>
       <VariableType>Auto Assembler Script</VariableType>
       <AssemblerScript>[ENABLE]
 // Shop unlock: force all 11 conditional items to always appear as available (set → mov al,1 + NOP)
@@ -259,7 +259,7 @@ if (getCEVersion==nil) or (getCEVersion()&lt;RequiredCEVersion) then
   closeCE()
 end
 
-local VERSION = "v0.7 alpha 2"      -- change it for every release; tools/build_ct.py also puts it into the table's top line
+local VERSION = "v0.7 alpha 3"      -- change it for every release; tools/build_ct.py also puts it into the table's top line
 local minimum_delay = 30   -- sec; the same number twice: always this long
 local maximum_delay = 30   -- sec
 local minimum_weapon =  0
@@ -358,7 +358,10 @@ local boss_player = nil                 -- the player object when the boss fell
 local shop_discount_addr  = nil
 local SHOP_DISC_ORIG  = "48 C1 FA 17 48 8B C2 48 C1 E8 3F 48 03 D0"
 local SHOP_DISC_PATCH = "48 33 D2 BA A9 1F 1D 6B 90 90 90 90 90 90"
-local tick_clock       = 0
+local roll_time        = 0           -- seconds of this roll that have counted
+local last_clock       = nil         -- time of the last clock_tick
+local time_stopped     = false
+local new_life         = false       -- Mega Man died or left the stage: the game gives him the Buster next time
 local stream_timer     = createTimer(nil)
 local stream_file      = nil  -- resolved on first activation
 
@@ -415,7 +418,7 @@ local function alive(a) return (readInteger(a + 0x10) or 0) &amp; 7 == 2 end
 local function same_object(a) return object_vtable[a] and alive(a) and readQword(a) == object_vtable[a] end
 local function poke(a, offset, v) if same_object(a) then writeFloat(a + offset, v) end end
 
-local LIST_ENEMIES, LIST_SHOTS = 11, 13
+local LIST_HELPERS, LIST_ENEMIES, LIST_SHOTS, LIST_SCREENS = 10, 11, 13, 17
 local function objects(list)
   local out, seen = {}, {}
   local m = resolve_manager()
@@ -442,6 +445,55 @@ local function boss_hp()
     end
   end
   return best
+end
+
+local function has_object(list, names)
+  for _, a in ipairs(objects(list)) do
+    if names[class_name(a) or ""] then return true end
+  end
+  return false
+end
+
+-- 1: Block Man's stage, 13: shop, 22: stage select and the scene that shows a new weapon
+local function scene_id()
+  local base = getAddress("game.exe")
+  local p = base ~= 0 and read_pointer(base + 0x00B87690)   -- scene state manager
+  return p and readInteger(p + 0x50)
+end
+
+-- Mega Man can be controlled (+2A10). 0 during READY, gates, boss intros and scenes, and also while he is dead or with Beat.
+local function in_control(q) return readByte(q + 0x2A10) == 1 end
+
+-- The time of a roll does not count while there is nothing to play: no stage, a new weapon is shown, a menu, READY, a gate, a boss intro, a scene.
+-- It does count while Mega Man is dead (HP 0) and while Beat (uPl202) carries him.
+local MENUS, BEAT = { uGUISubScreen = true, uGUIOption = true }, { uPl202 = true }
+local function nothing_to_play()
+  local q = resolve_player_base()
+  if not q or scene_id() == 22 or has_object(LIST_SCREENS, MENUS) then return true end
+  return not in_control(q) and readInteger(q + 0x183C) ~= 0 and not has_object(LIST_HELPERS, BEAT)
+end
+
+-- Rush. The game goes back to the Buster when Rush is called, and Rush leaves when another weapon is in use. These three
+-- jumps do that; without them Rush Coil and Rush Jet work with every weapon. Written only if all three are the known code.
+local RUSH_CODE = {
+  { 0x26B873, { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 } },   -- Rush was called: weapon 0
+  { 0x24AFAE, { 0x75, 0x3B } },                           -- Rush waits:      weapon is not 0 -&gt; leave
+  { 0x24AF0C, { 0x75, 0xDD } },                           -- Rush is used:    weapon is not 0 -&gt; leave
+}
+local function rush_keeps_weapon(on)
+  local base = getAddress("game.exe")
+  if base == 0 then return end
+  for _, c in ipairs(RUSH_CODE) do
+    local now, game, ours = readBytes(base + c[1], #c[2], true), true, true
+    if not now then return end
+    for i, v in ipairs(c[2]) do game, ours = game and now[i] == v, ours and now[i] == 0x90 end
+    if not game and not ours then return end
+  end
+  for _, c in ipairs(RUSH_CODE) do
+    local bytes = {}
+    for i, v in ipairs(c[2]) do bytes[i] = on and 0x90 or v end
+    writeBytes(base + c[1], table.unpack(bytes))
+  end
 end
 
 local function resolve_gear_base()
@@ -520,15 +572,7 @@ local function unlock_shop_items()
   end
 end
 
-local function in_shop()
-  local base = getAddress("game.exe")
-  if base == 0 then return false end
-  local ok, p = pcall(readQword, base + 0x00B87690)  -- scene state manager
-  if not ok or not p or p == 0 then return false end
-  local ok2, v = pcall(readInteger, p + 0x50)          -- scene ID; 13 = shop
-  if not ok2 then return false end
-  return v == 13
-end
+local function in_shop() return scene_id() == 13 end
 
 local function restore_consumables()
   if not restore_entry.Active then return end
@@ -547,13 +591,12 @@ end
 
 local function write_stream()
   resolve_stream_file()
-  local elapsed_ms   = (os.clock() - tick_clock) * 1000
-  local remaining_ms = math.max(0, new_interval - elapsed_ms)
+  local remaining_ms = math.max(0, new_interval - roll_time * 1000)
   local gear_str     = lock_charge and "Power Gear" or "Normal"
   local js = string.format(
-    'window.rmState={"active":true,"gear":"%s","icon":%d,"interval":%d,"remaining":%d,"maximum":%d,"trait":"%s","seed":%d};',
+    'window.rmState={"active":true,"gear":"%s","icon":%d,"interval":%d,"remaining":%d,"maximum":%d,"trait":"%s","seed":%d,"paused":%s};',
     gear_str, weapon, new_interval, math.floor(remaining_ms), maximum_delay * 1000,
-    trait and trait.id or "", seed
+    trait and trait.id or "", seed, tostring(time_stopped)
   )
   local f = io.open(stream_file, "w")
   if f then f:write(js) f:close() end
@@ -758,8 +801,22 @@ local function randomize()
   local gear_str = lock_charge and "Power Gear" or "Normal"
   status_entry.Description = '"' .. (trait and trait.name .. ' ' or '') .. weapon_names[weapon] .. ' | ' .. gear_str .. '"'
 
-  timer_setInterval(t, new_interval)
-  tick_clock = os.clock()
+  roll_time = 0
+end
+
+local function clock_tick()
+  local now = os.clock()
+  local seconds = now - (last_clock or now)
+  last_clock = now
+  time_stopped = nothing_to_play()
+  local q = resolve_player_base()
+  if not q or readInteger(q + 0x183C) == 0 then new_life = true
+  elseif new_life and not time_stopped and in_control(q) then
+    new_life = false
+    writeInteger(q + 0x341C, weapon)                   -- weapon slot
+  end
+  if not time_stopped then roll_time = roll_time + seconds end
+  if roll_time * 1000 &gt;= new_interval then randomize() end
 end
 
 -- ---- traits on live shots: only numbers inside the shot objects are changed ------------------------
@@ -1077,8 +1134,8 @@ local function trait_tick()
 end
 
 math.randomseed(os.time())
-timer_onTimer(t, randomize)
-timer_setInterval(t, new_interval)
+timer_onTimer(t, clock_tick)
+timer_setInterval(t, 50)
 timer_setEnabled(t, false)
 
 timer_onTimer(gauge_timer, lock_state)
@@ -1132,8 +1189,10 @@ status_entry.OnActivate = function(memrec, before)
   triple_install()
   timer_setEnabled(gauge_timer, true)
   timer_setEnabled(trait_timer, true)
-  randomize()              -- sets new_interval and calls timer_setInterval(t, ...)
-  timer_setEnabled(t, true)  -- enable AFTER interval is correct
+  rush_keeps_weapon(true)
+  last_clock, new_life = nil, false
+  randomize()
+  timer_setEnabled(t, true)
   timer_setEnabled(stream_timer, true)
 end
 
@@ -1156,6 +1215,7 @@ status_entry.OnDeactivate = function(memrec, before)
   trait           = nil
   pcall(restore_limits)
   triple_remove()
+  rush_keeps_weapon(false)
   lock_charge     = false
   autocharge_flag = nil
   inv_base        = nil

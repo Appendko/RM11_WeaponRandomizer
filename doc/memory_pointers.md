@@ -26,7 +26,8 @@ Known child offsets (each holds a pointer to the respective entity object):
 |-------|---------|------|-------|
 | HP | `q + 0x183C` | 4 Bytes | 0 = dead |
 | State value | `q + 0x2E98` | Float | 0 = normal; non-zero = transition state (Beat rescue, and others); safe to enforce gear type only when 0 |
-| Weapon slot | `q + 0x341C` | 4 Bytes | 0–8 |
+| Weapon slot | `q + 0x341C` | 4 Bytes | 0–8; the game sets it to 0 for a new player object (after a death, new stage) |
+| Can be controlled | `q + 0x2A10` | Byte | 1 = normal play, also ladders, hits, Rush; 0 = READY, boss gate and intro, victory scene, dead, Beat (seen 2026-12-25) |
 | Charge gauge | `q + 0x35A8` | Float | continuous charge value |
 | Charge level | `q + 0x35AC` | Byte | 0=bean, 1=small, 2=full, 3=over |
 
@@ -58,7 +59,15 @@ Known child offsets (each holds a pointer to the respective entity object):
 
 | Value | Scene |
 |-------|-------|
+| 1 | Block Man's stage |
+| 2 | Acid Man's stage |
 | 13 | Shop |
+| 22 | Stage select, and the scene that shows a new weapon (there is a player object, and it can be controlled) |
+
+### Other objects that tell what is going on
+
+Manager lists (first `+0x20 + 0x30*n`, last `+0x28 + 0x30*n`): list 10 has `uPl200` = Rush and `uPl202` = Beat while they are there,
+list 17 has `uGUISubScreen` = weapon menu, `uGUIOption` = options, `uGUIReady` = READY.
 
 ---
 
@@ -138,6 +147,16 @@ Formula: `p + 0x3A40 + item_index * 8` (stride 8, byte at base of each slot).
 
 - **AOB:** `85 C9 0F 4F C1 89 84 B7 78 04 00 00 48 8B 74 24 38`
 - **Patch offset:** `+5`, 7 bytes → `90 90 90 90 90 90 90`
+
+### Rush with every weapon
+
+Tested in the game 2026-12-25 (Coil and Jet, all weapons fired on the Jet, weapon changes during the ride).
+
+| Address | Original | Patch | What it does |
+|---------|----------|-------|--------------|
+| `game.exe + 0x26B873` | `0F 85 20 01 00 00` | 6 x `90` | Rush was called (bit 38 of `q + 0x2F40`): weapon slot becomes 0 |
+| `game.exe + 0x24AFAE` | `75 3B` | 2 x `90` | waiting Rush: leaves when the weapon in use (`q + 0x3410`) is not 0 |
+| `game.exe + 0x24AF0C` | `75 DD` | 2 x `90` | Rush in use: the same check |
 
 ### Shop Unlock — Force All Items Available
 
