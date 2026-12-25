@@ -63,7 +63,7 @@ local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between s
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
 -- Mid bosses must stay on the screen: the game deletes what is far outside, and the parts of a mid boss that are left then crash it.
-local MID_BOSS_HP  = 20                                -- the most HP it can have: ordinary enemies 2 to 12, the frog of Bounce Man's stage 46
+local MID_BOSS_HP  = 30                                -- the most HP it can have: ordinary enemies 2 to 20, the frog of Bounce Man's stage 46
 local MID_BOSS_WAY, MID_BOSS_UP = 1000, 200            -- farthest from the middle of the screen (its edges are at 1400 and 790)
 local ROCKET_FROM, ROCKET_TO = 0.08, 2.5              -- times its speed: almost hangs in the air, then shoots off
 local ROCKET_OUT, ROCKET_WAIT, ROCKET_TIME = 0.07, 0.4, 0.12   -- seconds: out of the arm; until it goes; from slow to fast
@@ -749,9 +749,15 @@ local function come_down(e, fx, now)
   return fx.y > fx.home
 end
 
+local function is_mid_boss(e)
+  local inv  = resolve_inv_base()
+  local easy = inv and readInteger(inv + 0x388C) == 0          -- difficulty: on the easiest one every enemy has half the HP
+  return (readInteger(e + 0x1838, true) or 0) * (easy and 2 or 1) >= MID_BOSS_HP
+end
+
 local function push(e, way, up)
   local x, y = readFloat(e + 0x50), readFloat(e + 0x54)
-  if (readInteger(e + 0x1838, true) or 0) >= MID_BOSS_HP then
+  if is_mid_boss(e) then
     local camera
     for _, a in ipairs(objects(LIST_CAMERAS)) do if class_name(a) == "uFreeCamera" then camera = a end end
     if not camera then return end

@@ -231,12 +231,16 @@ The path and multi-shot traits were recorded part by part on all their weapons (
 
 ## Knockback and mid bosses, 2026-12-25
 
-- Report: Knockback threw the first big frog of Bounce Man's stage (`uEm035`, 46 HP) off the screen. Made to happen again: after 6 hits the
-  game crashed at `game.exe+148F74`.
-- Cause: the frog's position (`+50`) stands still at the right side of the room while the model hops through the room by animation
-  (joints: pointer at `+1358`, 0xC0 bytes each, place in the world at `+B0`). Each hit moved that position 1200 units further out. Far outside
-  the frog was gone, and its tongue (own object, pointer to the frog at `+3098`) read through the empty pointer.
-- Fix: enemies with a maximum of 20 HP or more (`+1838`) are pushed only up to 1000 units left/right of the middle of the screen and 200 above
-  it. The middle is the position of `uFreeCamera` (list 25). Without that object they are not pushed.
-- Seen in the game: 18 hits, position stops at the limit; pushed both ways; defeated with real shots, door opens, no crash, no Lua error.
-- Ordinary enemies seen so far have 2, 6 or 12 HP. The mid bosses of the other stages were not measured.
+- Report: Knockback threw the frog balloon of Bounce Man's stage (`uEm035`, 46 HP) off the screen.
+- The frog has a core, a small robot. The enemy's own position (`+50`) is the core; the balloon is moved by animation and has its own child object
+  (`+2FD8`). When the balloon pops, the core comes out, takes hits, hops to another place and builds the balloon again. Knockback moved the
+  core 1200 units further out with every hit, so it was outside while the balloon stayed inside.
+- It could also crash the game (`game.exe+148F74`): far outside the core was gone, and a child object read through its empty pointer (`+3098`).
+- Rule: an enemy with a maximum of 30 HP or more (`+1838`) is pushed only up to 1000 units left/right of the middle of the screen and 200 above
+  it. The middle is the position of `uFreeCamera` (list 25). Without that object it is not pushed. On the easiest difficulty the game halves
+  all HP (factor at `game.exe+1F73D0`), so the limit there is 15.
+- Where the 30 comes from: field `体力` in `charParam\emNNN` in the game's archives. On Normal: em017 110, em047 100, em034 90, em011 80,
+  em022 and em041 72, em035 46, em051 40; em010, em031 and em050 30; em028 24, em008 20, em054 16, all others 12 or less.
+  Five of these were also measured in the game and are the same.
+- Seen in the game: the second frog from 46 HP to defeated with real Knockback shots only. The core stayed on the screen, went back into its
+  balloon and could always be hit. The fight against the first frog was seen only in parts. Mid bosses of other stages were not visited.
