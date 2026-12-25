@@ -385,6 +385,59 @@ test("Giant doubles a round hit area, also when the game sets it later, and only
   start(5); until_roll("giant", 0); shot(S1, "uShellPlBuster"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 20)
   list(13, { S1 }); run(0.3); near(readFloat(S1 + 0x1690), 40); wr(S1 + 0x1690, "<f", 70); run(0.3); near(readFloat(S1 + 0x1690), 140)
 end)
+-- Blazing Torch: a fireball (list 13), then a dive of several fires in list 14 that do the hitting
+local function fire(a, x) shot(a, "uShellPlWe006_Sub", 0.6, -0.7, 60); wr(a + 0x50, "<f", x or 100); wr(a + 0x1694, "<i4", 2); wr(a + 0x1690, "<f", 80); return a end
+local function torch(trait)
+  start(5); until_roll(trait, 6); shot(S1, "uShellPlWe006"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 80); list(13, { S1 }); run(0.45)
+end
+test("Giant also doubles the fires of the Blazing Torch dive", function()
+  torch("giant"); list(14, { fire(S2), fire(S3) }); run(0.3)
+  for _, a in ipairs({ S1, S2, S3 }) do near(readFloat(a + 0x70), 2); near(readFloat(a + 0x78), 2); near(readFloat(a + 0x1690), 160) end
+end)
+test("the fires of the dive keep the trait of their fireball when a new roll comes in between", function()
+  torch("giant"); until_roll("", 0); list(14, { fire(S2) }); run(0.1); near(readFloat(S2 + 0x70), 2)
+  list(13, {}); list(14, {}); run(0.1); until_roll("", 6); shot(S1, "uShellPlWe006"); list(13, { S1 }); run(0.1)
+  until_roll("giant", 0); list(14, { fire(S3) }); run(0.1); near(readFloat(S3 + 0x70), 1)
+end)
+test("Growing: the fires of the dive go on from the size of the fireball", function()
+  torch("grow"); list(14, { fire(S2) }); run(0.05); near(readFloat(S2 + 0x70), readFloat(S1 + 0x70), 0.05); assert(readFloat(S2 + 0x70) > 1.3)
+  near(readFloat(S2 + 0x1690), 80 * readFloat(S2 + 0x70), 2)
+end)
+test("the way of the dive is never changed", function()
+  for _, tr in ipairs({ "wild", "homing", "rapid" }) do
+    if tr ~= "wild" then timers, records = {}, {}; load_script(); list(13, {}); list(14, {}); torch(tr) else FORCE = { "giant", "homing" }; load_script(); start(1); run(1)
+      until_roll(nil, 6); shot(S1, "uShellPlWe006"); list(13, { S1 }); run(0.3) end
+    list(11, { enemy(E1, "uEm001", 100, 900, 5) }); list(14, { fire(S2) }); run(0.3); near(readFloat(S2 + 0x1420), 0.6); near(readFloat(S2 + 0x1424), -0.7); near(readFloat(S2 + 0x1430), 60)
+    FORCE = nil; list(11, {})
+  end
+end)
+test("Heavy and Knockback also count for the dive after the fireball is gone", function()
+  torch("heavy"); list(14, { fire(S2) }); run(0.05); list(13, {}); run(0.4); list(11, { enemy(E1, "uEm001", 100, 100, 40) }); run(0.05)
+  wr(E1 + 0x183C, "<i4", 36); run(0.05); assert(readInteger(E1 + 0x183C) == 32, readInteger(E1 + 0x183C))
+end)
+test("Giant doubles the big Power Gear explosion of Chain Blast (400)", function()
+  start(5); until_roll("giant", 3); shot(S1, "uShellPlWe007Bom"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 400); list(13, { S1 }); run(0.1)
+  near(readFloat(S1 + 0x1690), 800); near(readFloat(S1 + 0x70), 2)
+end)
+-- The picture of an explosion is an effect of its own (list 21) with a copy of the size; +2B8 points to the explosion.
+local function explosion(trait)
+  list(13, {}); list(21, {}); start(5); until_roll(trait, 3); shot(S1, "uShellPlWe007Bom"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 400)
+  for i = 0, 2 do wr(S1 + 0x70 + 4 * i, "<f", 4); end
+  object(S2, "uAppStOverrideEffect"); for i = 0, 2 do wr(S2 + 0x70 + 4 * i, "<f", 4) end; wr(S2 + 0x2B8, "<i8", S1)
+  list(13, { S1 }); list(21, { S2 })
+end
+test("the picture of an explosion gets the size of its explosion", function()
+  explosion("giant"); run(0.05); near(readFloat(S1 + 0x70), 8); for i = 0, 2 do near(readFloat(S2 + 0x70 + 4 * i), 8) end
+  explosion("grow"); run(0.3); assert(readFloat(S2 + 0x70) > 6); near(readFloat(S2 + 0x70), readFloat(S1 + 0x70))
+end)
+test("pictures of other objects and plain explosions stay as they are", function()
+  explosion("giant"); wr(S2 + 0x2B8, "<i8", S3); run(0.05); near(readFloat(S2 + 0x70), 4)
+  explosion(""); run(0.05); near(readFloat(S2 + 0x70), 4)
+end)
+test("Giant doubles a shot only once when its life is set a moment later", function()
+  start(5); until_roll("giant", 3); shot(S1, "uShellPlWe007Bom"); wr(S1 + 0x1404, "<f", 0); list(13, { S1 }); run(0.03); near(readFloat(S1 + 0x70), 2)
+  wr(S1 + 0x1404, "<f", 10); run(0.05); near(readFloat(S1 + 0x70), 2)
+end)
 test("Giant doubles a box hit area", function()
   start(5); until_roll("giant", 1); shot(S1, "uShellPlWe000")
   for i, v in ipairs({ -64, -60, -50, 0, 64, 60, 50 }) do wr(S1 + 0x166C + 4 * i, "<f", v) end

@@ -183,3 +183,19 @@ change damage, energy per shot and fire rate. Energy per shot was not looked for
   is not doubled twice.
 - All weapons only appear when a stage is entered after the table was turned on, not after losing a life.
 - The restart points of a stage are area numbers; area changes work by position only while Mega Man is on a ladder (for test runs).
+
+## Giant and Growing in every phase of a weapon (2026-12-25)
+
+Measured on all seven weapons with Giant, plain and Giant next to each other, normal and Power Gear: size, hit area, picture.
+
+- **Blazing Torch:** `uShellPlWe006` (list 13) is only the small first fireball. The dive is made of `uShellPlWe006_Sub` objects
+  in **list 14**: 3 of them (size 0.8, hit radius 80), 9 with Power Gear (1.0, 100). They now get Giant, Growing, Heavy and
+  Knockback from their fireball; their way is never changed. Giant: 1.6/160 and 2.0/200. Growing goes on from the fireball.
+- **Chain Blast explosion** `uShellPlWe007Bom`: normal size 1.0, radius 120; Power Gear 4.0, radius 400. The script did not touch hit
+  areas over 200; the limit is 500 now. The picture is not the shot but an effect, `uAppStOverrideEffect` in **list 21**, with its own
+  copy of the size at +70; +2B8 points to the explosion. The script keeps both sizes the same. (`uSynchroModel` in list 22
+  appears with it; its size changes nothing you can see.)
+- The life value of an explosion can be 0 at first and be set a moment later. That looked like a new shot and doubled it twice.
+- Growing on Chain Blast: the explosion starts at its normal size and grows by itself, it does not go on from the bomb.
+- The other weapons were already right in all phases. Acid Barrier: only the shot, not the barrier (on purpose).
+- Not tested in the game: Heavy and Knockback hits by the Torch dive (offline tests only).

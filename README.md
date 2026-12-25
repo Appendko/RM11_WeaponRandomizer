@@ -45,7 +45,7 @@ Some weapons can roll a trait that changes their shots. The trait is shown on th
 
 | Trait | Effect | Buster | Block | Acid | Chain | Thunder | Bounce | Torch | Pile | Tundra |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Giant | Twice as big, hits a bigger area | x | x | x | x | x | x | x | | |
+| Giant | Twice as big in every phase (also explosions and the Torch dive), hits a bigger area | x | x | x | x | x | x | x | | |
 | Wild | Each shot flies off at its own angle | x | x | x | x | | x | | | |
 | Swift | 1.6 times as fast | x | x | x | x | x | x | | | |
 | Homing | Turns toward the nearest enemy | x | x | x | x | | x | x | | |
