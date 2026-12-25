@@ -143,6 +143,10 @@ local function load_script()
   if FORCE then                                      -- { a, b }: every roll is this Legendary
     local n; code, n = code:gsub("= pick_trait%(weapon, dice%)", "= legendary(FORCE[1], FORCE[2])"); assert(n == 1)
   end
+  if not REAL_PERIOD then                            -- short rolls (5 to 10 s) keep the other tests fast
+    local n; code, n = code:gsub("minimum_delay = *%d+", "minimum_delay = 5"); assert(n == 1)
+    code, n = code:gsub("maximum_delay = *%d+", "maximum_delay = 10"); assert(n == 1)
+  end
   BOSS_PAUSE = tonumber(code:match("local BOSS_PAUSE = (%d+)")) or 10
   assert(load(code, "@lua/rm11.lua"))()
 end
@@ -236,6 +240,25 @@ local function history(seed, n)
 end
 test("the same seed gives the same run, another seed another run", function()
   local a = history(77, 300); assert(a == history(77, 300)); assert(a ~= history(78, 300))
+end)
+test("a new roll comes every 30 seconds, and the overlay is told so", function()
+  REAL_PERIOD = true; load_script(); REAL_PERIOD = nil
+  start(77); run(0.3, 0.01); local last, times = now, {}
+  assert(state().text:find('"interval":30000,', 1, true) and state().text:find('"maximum":30000,', 1, true), state().text)
+  writes = {}
+  while #times < 20 do
+    run(0.01, 0.01)
+    if writes[PLAYER + 0x341C] then times[#times + 1] = now - last; last = now; writes = {} end
+    assert(now - last < 40, "no roll for 40 s")
+  end
+  for i = 2, #times do near(times[i], 30, 0.05) end
+end)
+test("the table line shows the version when it is off, also in the file itself", function()
+  local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local version = f:read("a"):match('local VERSION = "(v[^"]+)"'); f:close(); assert(version, "no VERSION")
+  local line = '"' .. version .. ' -- press CTRL-A to start --"'
+  start(1); run(1); records[21].Active = false; assert(records[21].Description == line, records[21].Description)
+  f = assert(RM11_OPEN("RM11_WeaponRandomizer.CT", "rb")); local ct = f:read("a"); f:close()
+  assert(ct:find('<Description>"' .. line .. '"</Description>', 1, true), "not in the CT")
 end)
 test("the seed is shown", function()
   start(4321); assert(records[48].Description:find("4321", 1, true), records[48].Description)

@@ -5,8 +5,9 @@ if (getCEVersion==nil) or (getCEVersion()<RequiredCEVersion) then
   closeCE()
 end
 
-local minimum_delay =  5   -- sec
-local maximum_delay = 10   -- sec
+local VERSION = "v0.7 alpha 2"      -- change it for every release; tools/build_ct.py also puts it into the table's top line
+local minimum_delay = 30   -- sec; the same number twice: always this long
+local maximum_delay = 30   -- sec
 local minimum_weapon =  0
 local maximum_weapon =  8
 
@@ -906,7 +907,7 @@ status_entry.OnDeactivate = function(memrec, before)
   inv_base        = nil
   local player = resolve_player_base()
   if player then writeByte(player + 0x35AC, 0) end
-  status_entry.Description = '"-- press CTRL-A to start --"'
+  status_entry.Description = '"' .. VERSION .. ' -- press CTRL-A to start --"'
   if stream_file then
     local sf = io.open(stream_file, "w")
     if sf then sf:write('window.rmState={"active":false};') sf:close() end

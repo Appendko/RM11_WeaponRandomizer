@@ -1,6 +1,6 @@
 # Mega Man 11 Weapon Randomizer
 
-A Cheat Engine table that randomly cycles your equipped weapon and gear state every few seconds — designed for challenge runs and streaming.
+A Cheat Engine table that randomly cycles your equipped weapon and gear state every 30 seconds — designed for challenge runs and streaming.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 ## Setup
 
 1. Launch Mega Man 11.
-2. Open Cheat Engine and load `RM11_WeaponRandomizer.CT`.
+2. Open Cheat Engine and load `RM11_WeaponRandomizer.CT`. The top line shows the version.
 3. Cheat Engine will auto-attach to `game.exe`. If it doesn't, attach manually via the process list.
 
 ## Usage
@@ -20,7 +20,7 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 |--------|--------|
 | Toggle randomizer on/off | `Ctrl + A` |
 
-- **On:** The randomizer immediately picks a weapon and gear state, then keeps switching every 5–10 seconds.
+- **On:** The randomizer immediately picks a weapon and gear state, then switches every 30 seconds.
 - **Off:** All locks are released and the randomizer stops.
 
 While it is on, the Awakener Chip stays active, so weapons don't use energy. All weapons are unlocked; enter a stage
