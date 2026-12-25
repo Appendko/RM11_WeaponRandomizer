@@ -5,7 +5,7 @@ if (getCEVersion==nil) or (getCEVersion()<RequiredCEVersion) then
   closeCE()
 end
 
-local VERSION = "v0.7 alpha 4"      -- change it only for a release, not for a push; tools/build_ct.py also puts it into the table's top line
+local VERSION = "v0.7 alpha 5"      -- change it only for a release, not for a push; tools/build_ct.py also puts it into the table's top line
 local minimum_delay = 30   -- sec; the same number twice: always this long
 local maximum_delay = 30   -- sec
 local minimum_weapon =  0
