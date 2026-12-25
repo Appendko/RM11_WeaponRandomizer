@@ -108,6 +108,7 @@ local inv_base            = nil
 local BOSS_PAUSE = 20                   -- seconds (Block Man's victory scene: 17.4); the pause ends earlier when Mega Man leaves the stage
 local boss_suppress_until = 0
 local boss_player = nil                 -- the player object when the boss fell
+local boss_scene  = false               -- the scene after it has begun: Mega Man could not move
 local shop_discount_addr  = nil
 local SHOP_DISC_ORIG  = "48 C1 FA 17 48 8B C2 48 C1 E8 3F 48 03 D0"
 local SHOP_DISC_PATCH = "48 33 D2 BA A9 1F 1D 6B 90 90 90 90 90 90"
@@ -138,11 +139,6 @@ local function resolve_manager()                       -- entity manager
   return read_pointer(base + 0x00C3EFA8)
 end
 
-local function resolve_player_base()
-  local m = resolve_manager()
-  return m and read_pointer(m + 0x1D0)                 -- player object (q); nil when not in stage
-end
-
 -- Class name of a game object: vtable -> getDTI (lea rax,[rip+x]; ret) -> class data -> name.
 -- Also proves that the address really is an object, so nothing else is ever written to.
 local class_names = {}
@@ -161,6 +157,12 @@ local function class_name(obj)
     class_names[vt] = name
   end
   return name
+end
+
+local function resolve_player_base()                   -- Mega Man (q); nil when not in a stage
+  local m = resolve_manager()
+  local q = m and read_pointer(m + 0x1D0)
+  return q and class_name(q) == "uPl000" and q or nil  -- story scenes have another object here (uAppModel)
 end
 
 -- The game deletes shots and enemies while this script works, and uses the memory for other things at once. A write that
@@ -385,12 +387,15 @@ local function gear_hold()
   local hp = boss_hp()
   if hp then
     if hp < 1 then
-      if boss_suppress_until == 0 then boss_suppress_until, boss_player = os.clock() + BOSS_PAUSE, q end
+      if boss_suppress_until == 0 then boss_suppress_until, boss_player, boss_scene = os.clock() + BOSS_PAUSE, q, false end
     else
       boss_suppress_until = 0  -- boss alive, reset
     end
   end
-  if boss_suppress_until > 0 and q ~= boss_player then boss_suppress_until = -1 end      -- the stage is over
+  if boss_suppress_until > 0 then
+    if q and not in_control(q) then boss_scene = true
+    elseif q ~= boss_player or boss_scene then boss_suppress_until = -1 end   -- the stage is over, or it goes on (boss rush)
+  end
   return player_dead, scene_id() == 22 or boss_suppress_until > 0 and os.clock() < boss_suppress_until   -- 22: the game shows a new weapon with and without gear
 end
 
@@ -726,6 +731,12 @@ end
 
 -- What Homing and Meteor aim at: living enemies on the screen
 local function visible_enemies()
+  -- An enemy's position is at its feet. Two bosses are so big that a shot there never reaches the place that can be hit.
+  local function aim_height(e, name)
+    if name == "uEm900" then return 390 end                                            -- Yellow Devil: the eye
+    if name == "uEm800" and (readFloat(e + 0x2E40) or 0) > 1.2 then return 600 end      -- Block Man as a giant (1.4): the core
+    return 0
+  end
   local SCREEN_X, SCREEN_Y = 1500, 890       -- half of the screen and 100 more, game units
   local out, camera = {}, screen_camera()
   local cx, cy = camera and readFloat(camera + 0x50), camera and readFloat(camera + 0x54)
@@ -734,7 +745,7 @@ local function visible_enemies()
     local hp   = name and name ~= TRAIN_ROOM and readInteger(e + 0x183C, true)
     if hp and hp > 0 then
       local x, y = readFloat(e + 0x50), readFloat(e + 0x54)
-      if not cx or math.abs(x - cx) <= SCREEN_X and math.abs(y - cy) <= SCREEN_Y then out[#out + 1] = { x = x, y = y } end
+      if not cx or math.abs(x - cx) <= SCREEN_X and math.abs(y - cy) <= SCREEN_Y then out[#out + 1] = { x = x, y = y + aim_height(e, name) } end
     end
   end
   return out

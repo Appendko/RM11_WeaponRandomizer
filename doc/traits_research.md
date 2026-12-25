@@ -293,4 +293,26 @@ The path and multi-shot traits were recorded part by part on all their weapons (
   - every 3 s in the scene that shows a new weapon: the game shows the weapon with and without gear there.
   Now Power Gear (and the full charge) comes on only when Mega Man can move, and the table leaves the gear alone in the new weapon scene.
   Seen after the change: once after a death, once at the start of a stage, only the game's own changes in the new weapon scene.
-- Not tested: boss rush, Wily stages, Acid, Blast, Bounce and Fuse Man himself.
+- The rest (four more Robot Masters, boss rush, Wily stages): next section.
+
+## The other Robot Masters, boss rush and the Wily stages, 2026-12-26 (second turn)
+
+All with real Buster shots; no script errors, no crash. The last blow on Wily himself was left out on purpose (ending, credits).
+
+| Boss | Result |
+|---|---|
+| Fuse, Acid, Blast, Bounce Man (`uEm804`, `801`, `807`, `803`) | Knockback does not move them; Homing and Rocket hit; time stops in the intro, the victory scene and the new weapon scene; second Rush works |
+| Yellow Devil (`uEm900`, parts `uEm900_01`, `_02` in list 12) | found: Homing flew to his feet and never hit the eye. Fixed |
+| Wily 2 (`uEm901`) | its position is its middle: Homing, Knockback, Heavy as they should be |
+| Boss rush, all eight | found: gear pause too long. Fixed |
+| Wily Machine (`uEm903`), capsule (`uEm904`) | Homing, Knockback, Heavy fine; capsule also with Rocket; Power Gear comes on once when the second form starts |
+
+- **Homing and big bosses.** An enemy's position is at its feet. The eye of the Yellow Devil is hit about 365 to 425 above it, the core of the
+  giant Block Man 550 to 700. Homing and Meteor now aim 390 and 600 higher there (giant: `+2E40` is 1.4, small 1.0). Yellow Devil, Mega Man
+  held at eye height: no trait 2 hits in 26 s, Homing before 0 in 26 s, Homing after the change 3 in 38 s (every time the eye was open).
+- **Gear in the boss rush.** After a boss the table left the gear alone for 20 s, also in the hall, where Mega Man can move after 8 s. The pause
+  now ends when he can move again after the scene. Seen: gear back after 8.7 s instead of 20.8 s.
+- **Story scenes.** In the lab and in the castle cutscene another object (`uAppModel`) stands in the player's place. The table took it for a dead
+  Mega Man: the time ran (29.9 -> 13.4 s) and it could write weapon and charge values into it. Now only `uPl000` counts. The castle map and
+  the later scenes stopped the time; the first castle cutscene itself was not seen again with the fix, only an offline test covers it.
+- Test tools only: cleared stages are the bits of `[game.exe+C3F710]+3894`; a cleared Wily stage has no boss when it is played again.

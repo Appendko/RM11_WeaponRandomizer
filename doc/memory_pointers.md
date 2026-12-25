@@ -12,7 +12,7 @@ Known child offsets (each holds a pointer to the respective entity object):
 
 | Offset | Entity | Notes |
 |--------|--------|-------|
-| `+0x1D0` | Player object → `q` | null when not in stage |
+| `+0x1D0` | Player object → `q` | null when not in stage; in story scenes (lab, castle) another object (`uAppModel`, HP field 0): only class `uPl000` is Mega Man |
 | `+0x238` | Last enemy in the enemy list | HP at `+0x183C`; an ordinary enemy or a boss (seen 2026-12-25, see [traits_research.md](traits_research.md)) |
 | `+0x358` | Last HUD object | not a boss object; `+0x4628` is only meaningful while the boss HP bar is that object (guess) |
 
@@ -61,7 +61,9 @@ Known child offsets (each holds a pointer to the respective entity object):
 |-------|-------|
 | 1 | Block Man's stage |
 | 2 | Acid Man's stage |
-| 13 | Shop |
+| 9, 10, 11, 12 | Wily stages 1 to 4 (11: boss rush) |
+| 13 | Shop, talks in the lab |
+| 14 | Castle map and its cutscene |
 | 22 | Stage select, and the scene that shows a new weapon (there is a player object, and it can be controlled) |
 
 ### Other objects that tell what is going on

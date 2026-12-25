@@ -130,7 +130,7 @@ local function list(n, objs)
   for i, o in ipairs(objs) do q(o + 0x18, objs[i + 1] or 0) end
 end
 local function object(a, name, x, y)
-  if not mem[a] then zero(a, 0x2960) end
+  if not mem[a] then zero(a, 0x3000) end
   q(a, class(name)); wr(a + 0x10, "<I4", 0x14C62); wr(a + 0x50, "<f", x or 0); wr(a + 0x54, "<f", y or 0)
   return a
 end
@@ -163,7 +163,7 @@ local function new_game()
   zero(MGR, 0x500); zero(PLAYER, 0x3800); zero(GEAR, 0x500); zero(INV + 0x3A00, 0x300); zero(SCENE, 0x60)
   assembled = 0; 
   for a, s in pairs(CALLS) do for i = 0, 4 do mem[GAME + a + i] = tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) end end
-  list(9, { object(0x20000000, "uPlayer") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
+  list(9, { object(0x20000000, "uPl000") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
   mem[PLAYER + 0x2A10] = 1                           -- Mega Man can be controlled
   for a, b in pairs(RUSH) do writeBytes(GAME + a, table.unpack(b)) end
   load_script()
@@ -219,6 +219,15 @@ test("the pause after a boss ends when Mega Man leaves the stage", function()
   list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(3); list(11, {}); list(9, {}); q(MGR + 0x1D0, 0); run(1)
   list(9, { 0x20000000 }); until_roll(nil, nil, "Normal"); run(0.2); mem[GEAR + 0x4B8] = 1; run(0.2); assert(mem[GEAR + 0x4B8] == 3)
 end)
+test("boss rush: the pause ends when Mega Man can move again after the scene, and the next boss gets his own", function()
+  start(1); until_roll(nil, nil, "Normal"); local gear = function() mem[GEAR + 0x4B8] = 1; run(0.2); return mem[GEAR + 0x4B8] end
+  for i = 1, 2 do
+    list(11, { enemy(E1, "uEm804", 0, 0, 40) }); run(0.2); assert(gear() == 3, "living boss " .. i)
+    list(11, { enemy(E1, "uEm804", 0, 0, -3) }); run(0.2); assert(gear() == 1, "dying boss " .. i); run(3); assert(gear() == 1, "too early " .. i)
+    mem[PLAYER + 0x2A10] = 0; list(11, {}); run(1); assert(gear() == 1, "in the scene " .. i)
+    mem[PLAYER + 0x2A10] = 1; run(0.2); assert(state().gear == "Normal", "another roll"); assert(gear() == 3, "too long " .. i)
+  end
+end)
 test("the pause after a boss has an end, also when the stage goes on", function()
   start(1); until_roll(nil, nil, "Normal")
   list(11, { enemy(E1, "uEm800", 0, 0, -3) }); run(BOSS_PAUSE - 1); mem[GEAR + 0x4B8] = 1; run(2)
@@ -239,6 +248,13 @@ test("the scene that shows a new weapon keeps its own gear and charge", function
   wr(SCENE + 0x50, "<i4", 22); mem[GEAR + 0x4B8] = 3; mem[PLAYER + 0x35AC] = 0; run(1); assert(mem[GEAR + 0x4B8] == 3, "Power Gear came on")
   assert(mem[PLAYER + 0x35AC] == 0, "charged"); mem[GEAR + 0x4B8] = 1; run(1); assert(mem[GEAR + 0x4B8] == 1)
   mem[GEAR + 0x4B8] = 3; wr(SCENE + 0x50, "<i4", 2); run(0.2); assert(state().gear == "Power Gear", "another roll"); assert(mem[GEAR + 0x4B8] == 1)
+end)
+test("a story scene has another object in Mega Man's place: time stops and nothing is written to it", function()
+  start(1); until_roll(nil, nil, "Power Gear"); run(0.2)
+  local PROP = 0x21000000; zero(PROP, 0x3800); object(PROP, "uAppModel"); mem[PROP + 0x2A10] = 16; list(9, { PROP })   -- its "HP" is 0
+  writes = {}; run(0.2); local before = tonumber(state().text:match('"remaining":(%d+)')); run(30)
+  assert(tonumber(state().text:match('"remaining":(%d+)')) == before, "the time went on")
+  for w in pairs(writes) do assert(w < PROP or w >= PROP + 0x3800, string.format("written: +%X", w - PROP)) end
 end)
 test("after a death Power Gear comes on once, when Mega Man can move again", function()
   start(1); until_roll(nil, nil, "Power Gear"); run(0.2); assert(mem[GEAR + 0x4B8] == 1)
@@ -632,6 +648,11 @@ test("Homing aims only at enemies on the screen", function()
 end)
 test("Homing without a known screen still aims at near enemies", function() near(homed({ enemy(E1, "uEm001", 100, 1000, 5) }), 90, 8) end)
 -- Blast Man's mid boss: uEm051 stands invisible in the middle of the room, the trains uEm051Ride are in another list
+test("Homing aims at the eye of the Yellow Devil and the core of the giant Block Man, not at their feet", function()
+  near(homed({ enemy(E1, "uEm900", 600, 100 - 390, 56) }), 0, 3)
+  local function block_man(y, form) local e = enemy(E1, "uEm800", 600, y, 56); wr(e + 0x2E40, "<f", form); return e end
+  near(homed({ block_man(100 - 600, 1.4) }), 0, 3); near(homed({ block_man(100, 1) }), 0, 3)
+end)
 test("Homing aims at the trains of Blast Man's mid boss, not at the middle of the room", function()
   near(homed({ enemy(E1, "uEm051", 100, 300, 40) }, 0, 0), 0)
   near(homed({ enemy(E1, "uEm051", 100, 300, 40) }, 0, 0, { enemy(E2, "uEm051Ride", 100, -500, 40) }), -90, 8)
