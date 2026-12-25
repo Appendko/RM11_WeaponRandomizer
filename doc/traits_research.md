@@ -95,7 +95,7 @@ Which trait works on which weapon: table in the README. No Lua errors; limits an
 - **Rapid:** cooldown 0, shot limit doubled and put back. Limits: Buster `[[player+2E70]+80]+440 + 4*difficulty` and `+950`,
   others `[player+35F0 + 8*weapon]+C`. Shots while mashing: Buster 8 to 14, Torch 2 to 9. Nothing on Scramble Thunder, Pile Driver.
 - **Triple:** the calls at `270D42`, `270C4F` (Acid shot), `270C8B` (Torch), `270C95` (Chain) go through new code that calls
-  the same function three times. Works with Power Gear on Torch and Chain; charged Buster shots stay single.
+  the same function three times. Works with Power Gear on Torch and Chain. Charged Buster: see the last section.
 - **Block Dropper:** blocks start at speed 0 and speed up; writing the speed freezes them. Homing hit 16 instead of 4.
 - **Scramble Thunder:** turning a spark kills it. **Acid shot:** the speed field only has a small effect.
 - **Pile Driver, Tundra Storm:** size and direction have no visible effect.
@@ -131,13 +131,12 @@ Which trait is on which weapon: table in the README. No Lua errors, no weapon ja
 | Nova | Block Dropper, Bounce Ball | not tried: too many objects (24 blocks, 18 balls) |
 | Triple, Gemini | Scramble Thunder | one bright blur, sparks jam against each other |
 | Wild, Wave, Homing, Boomerang | Scramble Thunder | sparks die when turned; when moved they lose the ground and stop, Homing missed |
-| Swift, Wild, Wave, Rocket, Mine, Boomerang | Blazing Torch | only the short first swing changes, not the fire dive |
 | Meteor | Blazing Torch | the fire dives at a slant and misses |
 | Boomerang | Chain Blast | too slow, sinks and sticks to the floor |
 | Mine | Chain Blast | the bomb is already that slow |
 | Mine, Nova, Meteor | Scramble Thunder | not tried: sparks need the ground |
 | Rocket, Meteor | Block Dropper | blocks already speed up and fall from above |
-| Rapid | Acid Barrier, Scramble Thunder, Pile Driver | no extra shots (measured) |
+| Rapid | Scramble Thunder, Pile Driver | no extra shots (measured): the weapon waits for its own animation |
 
 A real boss and leaving a stage with Rapid on: see the last section.
 
@@ -190,7 +189,7 @@ Measured on all seven weapons with Giant, plain and Giant next to each other, no
 
 - **Blazing Torch:** `uShellPlWe006` (list 13) is only the small first fireball. The dive is made of `uShellPlWe006_Sub` objects
   in **list 14**: 3 of them (size 0.8, hit radius 80), 9 with Power Gear (1.0, 100). They now get Giant, Growing, Heavy and
-  Knockback from their fireball; their way is never changed. Giant: 1.6/160 and 2.0/200. Growing goes on from the fireball.
+  Knockback from their fireball; their way: see the last section. Giant: 1.6/160 and 2.0/200. Growing goes on from the fireball.
 - **Chain Blast explosion** `uShellPlWe007Bom`: normal size 1.0, radius 120; Power Gear 4.0, radius 400. The script did not touch hit
   areas over 200; the limit is 500 now. The picture is not the shot but an effect, `uAppStOverrideEffect` in **list 21**, with its own
   copy of the size at +70; +2B8 points to the explosion. The script keeps both sizes the same. (`uSynchroModel` in list 22
@@ -207,3 +206,25 @@ Measured on all seven weapons with Giant, plain and Giant next to each other, no
   part the shots hung inside the arm cannon and piled up there.
 - Measured in the game, normal shots of Buster (single, fast, charged), Acid, Chain, Thunder and Bounce. Buster: plain 1345 units after 0.5 s,
   Rocket 520; after 0.8 s plain 2153, Rocket 2499. Not tested with this version: Power Gear, hits on enemies.
+
+## Every trait on every part of an attack (2026-12-25)
+
+The path and multi-shot traits were recorded part by part on all their weapons (class, direction, way after 0.3 s, damage). With Power Gear most pairs, not all (for example not Boomerang on Block, Acid, Bounce and Torch).
+
+- **Torch dive:** the way of a `uShellPlWe006_Sub` is the plain direction at `+1420/+1424` in game units per frame (30, -35), the speed at
+  `+1430` is 0. Writing the direction works, so Homing, Wild, Swift, Wave, Boomerang, Rocket and Mine now act on the dive; the first
+  fireball keeps its way. Each fire belongs to the nearest fireball and takes its angle from Triple and Nova. The game mirrors the
+  dive when the fireball flies backwards. Power Gear, enemy at 900 / 500: plain 0 damage, Homing 36.
+- **Parts that only take size and hit traits:** Chain explosion (`uShellPlWe007Bom`), Thunder flash (`uShellPlWe004`); the Acid Barrier
+  (`uShellPlWe001`) only takes hit traits.
+- **Charged Buster with Power Gear** has its own calls: `270D27`, `270D38` (first shot), `26022E` (second shot), all to `26E630` with
+  the charge level in edx. Triple, Gemini and Nova now cover them. Without a gear charged shots already worked.
+- **Rapid:** `26C090` says no to a shot when the objects of the weapon (`[player+3000+40*number]`) reach the limit. Limits: `+C` in the
+  weapon settings (Block Dropper 0, that counts as 1), Bounce Ball `+10` while a gear is on (12), Acid shots `+660/+664`. All are 40 with
+  Rapid. Chain Blast with Power Gear also has its own rule, one big bomb at a time: the jump at `26C2A4` is taken out while Rapid is on.
+  12 taps in 1.5 s, normal -> Rapid: Block 2 -> 12, Buster 6 -> 12, Chain 4 -> 12, Bounce 4 -> 12, Acid 6 -> 12, Tundra 1 -> 3.
+- **Knockback:** enemies without gravity of their own (`uEm001`, flying) stayed 300 units too high, and every further hit lifted them again.
+  Now they come back to their old height in about 0.5 s, unless the game makes them fall or a floor holds them.
+- Stress test: 14 heavy pairs, constant fire for 1 minute, up to 241 objects, no crash. It found one bug (a fire that got the memory of a
+  fireball was taken for the old shot), fixed.
+- Not tested in the game: Knockback on enemies that walk on the ground with this version, a boss with this version.

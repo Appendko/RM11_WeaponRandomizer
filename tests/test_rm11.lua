@@ -43,7 +43,7 @@ function writeBytes(a, ...) for i, v in ipairs({ ... }) do mem[a + i - 1] = v en
 function getAddress() return GAME end
 local CAVE, assembled = 0x72000000, 0
 local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF",
-  [0x270C6D] = "E88EEDFFFF" }
+  [0x270C6D] = "E88EEDFFFF", [0x270D27] = "E804D9FFFF", [0x270D38] = "E8F3D8FFFF", [0x26022E] = "E8FDE30000" }   -- the last three: charged Buster shots with Power Gear
 local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD } }
 local function calls_original()
   for a, s in pairs(CALLS) do for i = 0, 4 do if mem[GAME + a + i] ~= tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) then return false end end end
@@ -53,6 +53,7 @@ function readBytes(a, n) local r = {}; for i = 1, n do r[i] = mem[a + i - 1]; if
 function getAddressSafe(n) if n == "rm11_triple_on" and assembled > 0 then return CAVE end end
 function autoAssemble(s)
   assembled = assembled + 1; 
+  assert(s:find("mov edi,edx", 1, true) and s:find("mov edx,edi", 1, true), "the charge level has to stay the same for every shot")
   for a in pairs(CALLS) do assert(s:find(("game.exe+%X:"):format(a), 1, true), a); mem[GAME + a + 1] = 0x99 end
   for i = 0, 3 do mem[CAVE + i] = 0 end
   return true
@@ -182,8 +183,10 @@ local function until_roll(trait, slot, gear)         -- let time pass until the 
   error("never rolled: " .. tostring(trait) .. " / " .. tostring(slot) .. " / " .. tostring(gear))
 end
 local function near(a, b, tol) assert(math.abs(a - b) <= (tol or 0.01), "expected " .. b .. ", got " .. a) end
+local function pos(a) return readFloat(a + 0x50), readFloat(a + 0x54) end
 local function angle(a) return math.deg(math.atan(readFloat(a + 0x1424), readFloat(a + 0x1420))) end
 local S1, S2, S3, E1, E2 = 0x60000000, 0x60010000, 0x60020000, 0x70000000, 0x70010000
+local S4, S5, S6 = 0x60030000, 0x60040000, 0x60050000
 
 io.stdout:setvbuf("line")
 local tests, failed = {}, 0
@@ -320,6 +323,12 @@ end
 test("Rush keeps the weapon while the table is on, and the game's own code comes back", function()
   start(1); assert(rush_is(true)); records[21].Active = false; assert(rush_is(false))
 end)
+test("Rapid lets Chain Blast throw several big bombs, and the game's own code comes back", function()
+  local at, code = GAME + 0x26C2A4, { 0x0F, 0x84, 0x4F, 0xFE, 0xFF, 0xFF }
+  local function is(v) for i, b in ipairs(code) do if mem[at + i - 1] ~= (v or b) then return false end end; return true end
+  writeBytes(at, table.unpack(code)); start(5); until_roll("rapid", 3); run(0.05); assert(is(0x90)); until_roll("", 0); run(0.05); assert(is())
+  until_roll("rapid", 3); run(0.05); assert(is(0x90)); records[21].Active = false; assert(is())
+end)
 test("Rush: code that is not the known one is never written to", function()
   mem[GAME + 0x24AFAE] = 0x74; start(1); assert(mem[GAME + 0x24AFAE] == 0x74 and mem[GAME + 0x24AFAF] == 0x3B)
   assert(mem[GAME + 0x26B873] == 0x0F and mem[GAME + 0x24AF0C] == 0x75, "only all together")
@@ -343,8 +352,8 @@ test("a cancelled or bad seed is ignored", function()
 end)
 test("traits only appear on weapons where they work; about 30% of those rolls have none, 5% are Legendary", function()
   start(5); local with, without, seen, last = 0, 0, {}, nil; local both, pair_slots = 0, {}
-  local ok = { giant = "0123456", wild = "01235", swift = "012345", homing = "012356", heavy = "012345678", rapid = "013568",
-    wave = "01235", boomerang = "0125", grow = "0123456", triple = "02356", knockback = "012345678", rocket = "02345", mine = "0125",
+  local ok = { giant = "0123456", wild = "012356", swift = "0123456", homing = "012356", heavy = "012345678", rapid = "0123568",
+    wave = "012356", boomerang = "01256", grow = "0123456", triple = "02356", knockback = "012345678", rocket = "023456", mine = "01256",
     meteor = "0235", gemini = "02356", nova = "0236" }
   for _ = 1, 9000 do
     run(5, 0.5); local s = state(); local id = records[21].Description
@@ -403,13 +412,61 @@ test("Growing: the fires of the dive go on from the size of the fireball", funct
   torch("grow"); list(14, { fire(S2) }); run(0.05); near(readFloat(S2 + 0x70), readFloat(S1 + 0x70), 0.05); assert(readFloat(S2 + 0x70) > 1.3)
   near(readFloat(S2 + 0x1690), 80 * readFloat(S2 + 0x70), 2)
 end)
-test("the way of the dive is never changed", function()
-  for _, tr in ipairs({ "wild", "homing", "rapid" }) do
-    if tr ~= "wild" then timers, records = {}, {}; load_script(); list(13, {}); list(14, {}); torch(tr) else FORCE = { "giant", "homing" }; load_script(); start(1); run(1)
-      until_roll(nil, 6); shot(S1, "uShellPlWe006"); list(13, { S1 }); run(0.3) end
-    list(11, { enemy(E1, "uEm001", 100, 900, 5) }); list(14, { fire(S2) }); run(0.3); near(readFloat(S2 + 0x1420), 0.6); near(readFloat(S2 + 0x1424), -0.7); near(readFloat(S2 + 0x1430), 60)
-    FORCE = nil; list(11, {})
+local function way(a) return readFloat(a + 0x1420), readFloat(a + 0x1424) end
+local function dive(trait, ...)                      -- the fireball at 100, 100 and its fires; the game gives them 30, -35
+  list(13, {}); list(14, {}); list(11, {}); torch(trait); local l = { ... }
+  for i, a in ipairs(l) do fire(a, 130); wr(a + 0x54, "<f", 65); wr(a + 0x1420, "<f", 30); wr(a + 0x1424, "<f", -35); wr(a + 0x1430, "<f", 0) end
+  list(14, l)
+end
+test("Homing: every fire of the dive flies to the enemy, the fireball stays as it is", function()
+  torch("homing"); near(readFloat(S1 + 0x1430), 44.8, 0.1); dive("homing", S2, S3); list(11, { enemy(E1, "uEm001", 130, 900, 5) }); run(0.4)
+  for _, a in ipairs({ S2, S3 }) do near(angle(a), 90, 1); local x, y = way(a); near(math.sqrt(x * x + y * y), 46.1 * 0.75, 0.5) end
+end)
+test("Swift, Rocket and Mine change the speed of the dive", function()
+  dive("swift", S2); run(0.05); local x, y = way(S2); near(x, 48, 0.1); near(y, -56, 0.1)
+  dive("rocket", S2); run(0.2); x = way(S2); assert(x < 3, x); run(0.5); x, y = way(S2); near(x, 75, 0.5); near(y, -87.5, 0.5)
+  dive("mine", S2); run(0.1); x = way(S2); near(x, 30, 0.1); run(0.1); x = way(S2); near(x, 3.6, 0.1)
+end)
+test("Wild: the whole dive of one fireball takes the same new way", function()
+  dive("wild", S2, S3); run(0.1); local d = angle(S2) - math.deg(math.atan(-35, 30)); assert(math.abs(d) > 7 and math.abs(d) < 26, d); near(angle(S3), angle(S2), 0.1)
+end)
+test("Wave and Boomerang work on the dive", function()
+  dive("wave", S2); local lo, hi = 999, -999; for _ = 1, 40 do run(0.02); lo, hi = math.min(lo, angle(S2)), math.max(hi, angle(S2)) end; assert(hi - lo > 90, hi - lo)
+  dive("boomerang", S2); wr(S2 + 0x50, "<f", 900); run(0.2); assert(way(S2) > 0); run(0.5); assert(way(S2) < 0)
+end)
+test("Triple: each dive keeps the angle of its own fireball", function()
+  list(13, {}); list(14, {}); start(5); until_roll("triple", 6)
+  local b = { S1, S4, S5 }; for i, a in ipairs(b) do shot(a, "uShellPlWe006"); wr(a + 0x50, "<f", 100 + 200 * i) end; list(13, b); run(0.1)
+  local f = { S2, S3, S6 }; for i, a in ipairs(f) do fire(a, 130 + 200 * i); wr(a + 0x54, "<f", 65); wr(a + 0x1420, "<f", 30); wr(a + 0x1424, "<f", -35) end; list(14, f); run(0.05)
+  local base = math.deg(math.atan(-35, 30)); near(angle(S2), base, 0.1); near(angle(S3), base + 12, 0.1); near(angle(S6), base - 12, 0.1)
+end)
+-- The game turns the dive around when the fireball flies backwards; the fan must not be mixed up by that.
+test("Nova: the dives go out like the fireballs, one every 36 degrees on the ground", function()
+  list(13, {}); list(14, {}); start(5); until_roll("nova", 6); run(0.3)
+  local balls, fires = {}, {}
+  for i = 1, 6 do balls[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe006", 15, 30); wr(balls[i] + 0x50, "<f", 1000 * i) end; list(13, balls); run(0.1)
+  for i = 1, 6 do
+    local f = fire(0x69000000 + i * 0x10000, 1000 * i + 30); fires[i] = f; wr(f + 0x54, "<f", 65)
+    wr(f + 0x1420, "<f", readFloat(balls[i] + 0x1420) < 0 and -30 or 30); wr(f + 0x1424, "<f", -35)
   end
+  list(14, fires); run(0.05); local base = math.deg(math.atan(-35, 30))
+  for i = 1, 6 do near((angle(fires[i]) - base) % 360, 36 * (i - 1), 0.2) end
+end)
+test("a fire made where a fireball was a moment ago is a new one, and the other way round", function()
+  dive("swift", S2); run(0.05); near((way(S2)), 48, 0.1)
+  fire(S1, 130); wr(S1 + 0x1420, "<f", 30); wr(S1 + 0x1424, "<f", -35); wr(S1 + 0x1404, "<f", 1); list(13, {}); list(14, { S1, S2 }); run(0.05); near((way(S1)), 48, 0.1)
+  shot(S2, "uShellPlBuster"); wr(S2 + 0x1404, "<f", 0.5); list(14, {}); list(13, { S2 }); until_roll("swift", 0)
+  shot(S3, "uShellPlBuster"); list(13, { S2, S3 }); run(0.05); near(readFloat(S3 + 0x1430), 44.8 * 1.6, 0.1)
+end)
+test("a plain dive stays as the game made it", function()
+  dive("giant", S2); list(11, { enemy(E1, "uEm001", 130, 900, 5) }); run(0.4); local x, y = way(S2); near(x, 30); near(y, -35)
+end)
+test("an explosion is never moved, not by Meteor and not by Gemini", function()
+  start(5); until_roll("meteor", 3); list(11, { enemy(E1, "uEm001", 500, 300, 5) }); list(13, { shot(S1, "uShellPlWe007Bom") }); run(0.1); local x, y = pos(S1); near(x, 100); near(y, 100)
+  list(13, {}); list(11, {}); until_roll("gemini", 3); list(13, { shot(S1, "uShellPlWe007Bom"), shot(S2, "uShellPlWe007Bom") }); run(0.1); x, y = pos(S1); near(y, 100); x, y = pos(S2); near(y, 100)
+end)
+test("the Acid Barrier itself stays where the game puts it", function()
+  start(5); until_roll("swift", 2); list(13, { shot(S1, "uShellPlWe001") }); run(0.1); writeFloat(S1 + 0x50, 150); run(0.1); near((pos(S1)), 150)
 end)
 test("Heavy and Knockback also count for the dive after the fireball is gone", function()
   torch("heavy"); list(14, { fire(S2) }); run(0.05); list(13, {}); run(0.4); list(11, { enemy(E1, "uEm001", 100, 100, 40) }); run(0.05)
@@ -554,31 +611,42 @@ test("damage without a Heavy shot around stays as it is", function()
   assert(readInteger(E1 + 0x183C, true) == 16)
 end)
 local PARAM = 0x71000000
-test("Rapid removes the wait and doubles the shot limit, and gives both back", function()
+test("Rapid removes the wait and the shot limit, and gives both back", function()
   for w = 1, 8 do zero(PARAM + w * 0x100, 0x40); q(PLAYER + 0x35F0 + 8 * w, PARAM + w * 0x100); wr(PARAM + w * 0x100 + 0xC, "<i4", 3) end
   for slot, w in ipairs({ 1, 2, 8, 5, 4, 7, 3, 6 }) do wr(PLAYER + 0x3550 + 4 * slot, "<i4", w) end
   start(5); until_roll("rapid", 5); wr(PLAYER + 0x3580 + 4 * 4, "<f", 20); run(0.05)
-  assert(readInteger(PARAM + 0x40C) == 6); near(readFloat(PLAYER + 0x3580 + 4 * 4), 0)
-  run(0.5); assert(readInteger(PARAM + 0x40C) == 6)
+  assert(readInteger(PARAM + 0x40C) == 40); near(readFloat(PLAYER + 0x3580 + 4 * 4), 0)
+  run(0.5); assert(readInteger(PARAM + 0x40C) == 40)
   until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0x40C) == 3)
   until_roll("rapid", 5); run(0.05); records[21].Active = false; assert(readInteger(PARAM + 0x40C) == 3)
 end)
 test("Rapid does not write to settings that are gone", function()
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
-  start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6)
+  start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 40)
   list(9, {}); wr(PARAM + 0xC, "<i4", 77); run(1); assert(readInteger(PARAM + 0xC) == 77)
 end)
 test("Rapid puts the limit back in the next stage when the stage was left while it was on", function()
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
-  start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6)
-  list(9, {}); run(1); list(9, { PLAYER }); run(0.1); assert(readInteger(PARAM + 0xC) == 6, readInteger(PARAM + 0xC))   -- not 12
+  start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 40)
+  list(9, {}); run(1); list(9, { PLAYER }); run(0.1); assert(readInteger(PARAM + 0xC) == 40, readInteger(PARAM + 0xC))   -- and the old number is not lost
   until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0xC) == 3, readInteger(PARAM + 0xC))
 end)
 test("Rapid also works for the Buster settings", function()
   zero(PARAM, 0xA00); zero(PARAM + 0x1000, 0x100); q(PLAYER + 0x2E70, PARAM + 0x1000); q(PARAM + 0x1080, PARAM)
   zero(INV + 0x388C, 4); wr(INV + 0x388C, "<i4", 2); wr(PARAM + 0x448, "<i4", 3); wr(PARAM + 0x950, "<i4", 1)
-  start(5); until_roll("rapid", 0); run(0.05); assert(readInteger(PARAM + 0x448) == 6 and readInteger(PARAM + 0x950) == 2)
+  start(5); until_roll("rapid", 0); run(0.05); assert(readInteger(PARAM + 0x448) == 40 and readInteger(PARAM + 0x950) == 40)
   until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0x448) == 3 and readInteger(PARAM + 0x950) == 1)
+end)
+-- Block Dropper: limit 0 counts as 1 for the game, so a single block left on the screen stops the next shot
+test("Rapid: Block Dropper can fire while blocks are there", function()
+  zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 1, PARAM); wr(PLAYER + 0x3550 + 4 * 1, "<i4", 1)
+  start(5); until_roll("rapid", 1); run(0.05); assert(readInteger(PARAM + 0xC) == 40, readInteger(PARAM + 0xC))
+  until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0xC) == 0)
+end)
+test("Rapid: Bounce Ball has another limit while a gear is on", function()
+  zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 6); wr(PARAM + 0x10, "<i4", 12); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
+  start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0x10) == 40, readInteger(PARAM + 0x10))
+  until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0x10) == 12 and readInteger(PARAM + 0xC) == 6)
 end)
 test("Homing steers a shot that starts at speed 0 without holding it in place", function()
   start(5); until_roll("homing", 0); list(11, { enemy(E1, "uEm001", 100, 900, 5) })
@@ -624,7 +692,6 @@ local function moving(a, vx, vy)                     -- the game moves the shot 
   frame = function() script_running = false
     writeFloat(a + 0x50, readFloat(a + 0x50) + vx); writeFloat(a + 0x54, readFloat(a + 0x54) + vy) end
 end
-local function pos(a) return readFloat(a + 0x50), readFloat(a + 0x54) end
 local function hp(a) return readInteger(a + 0x183C, true) end
 local function hit(tr, slot, e, class, damage)       -- one hit of a weapon with this trait
   start(5); until_roll(tr, slot); list(11, { e }); list(13, { shot(S1, class) }); run(0.1)
@@ -632,8 +699,25 @@ local function hit(tr, slot, e, class, damage)       -- one hit of a weapon with
 end
 test("Knockback throws an enemy up and away from Mega Man, fast at first, but never a boss", function()
   hit("knockback", 7, enemy(E1, "uEm001", -500, 50, 40), "uShellPlWe002", 4); run(0.12); local x, y = pos(E1); assert(x < -900 and y > 100, x)
-  run(1); x, y = pos(E1); near(x, -1700, 5); near(y, 400, 5); assert(hp(E1) == 36)
+  run(0.36); x, y = pos(E1); near(x, -1700, 5); near(y, 400, 12); assert(hp(E1) == 36)
   hit("knockback", 7, enemy(E2, "uEm900", 500, 50, 40), "uShellPlWe002", 4); run(1); near((pos(E2)), 500, 0.1)
+end)
+-- (The user saw it: some enemies stayed up there. Flying ones have no gravity of their own.)
+test("Knockback: an enemy that stays up comes down to its old height", function()
+  hit("knockback", 7, enemy(E1, "uEm001", 500, 50, 40), "uShellPlWe002", 4); run(1.6); local x, y = pos(E1); near(x, 1700, 5); near(y, 50, 1)
+end)
+test("Knockback: a second hit while it comes down does not lift it for good", function()
+  hit("knockback", 7, enemy(E1, "uEm001", 500, 50, 40), "uShellPlWe002", 4); run(0.7); wr(E1 + 0x183C, "<i4", 30); run(1.8); local _, y = pos(E1); near(y, 50, 1)
+end)
+test("Knockback: a floor on the way down stops it", function()
+  hit("knockback", 7, enemy(E1, "uEm001", 500, 50, 40), "uShellPlWe002", 4)
+  frame = function() if readFloat(E1 + 0x54) < 200 and readFloat(E1 + 0x50) > 1500 then writeFloat(E1 + 0x54, 200) end end
+  run(1.6); near(select(2, pos(E1)), 200, 1); frame = nil; run(0.3); near(select(2, pos(E1)), 200, 1)
+end)
+test("Knockback: an enemy that falls by itself is left to the game", function()
+  hit("knockback", 7, enemy(E1, "uEm001", 500, 50, 40), "uShellPlWe002", 4); run(0.45)
+  frame = function() writeFloat(E1 + 0x54, math.max(-500, readFloat(E1 + 0x54) - 8)) end
+  run(2.5); near(select(2, pos(E1)), -500, 1)
 end)
 test("Gemini fires two shots side by side", function()
   start(5); until_roll("gemini", 0); run(0.02); assert(readInteger(CAVE) == 1)
@@ -745,7 +829,7 @@ test("Legendary Giant + Swift: size and speed", function()
 end)
 test("Legendary Rapid + Triple: more shots at once and three per press", function()
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
-  both("rapid", "triple", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6 and readInteger(CAVE) == 2)
+  both("rapid", "triple", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 40 and readInteger(CAVE) == 2)
 end)
 
 -- The game runs on while the script works: a shot or an enemy can be deleted and its memory used again at any moment.

@@ -285,18 +285,18 @@ local never_together = { ["wild+triple"] = true, ["wild+gemini"] = true, ["wild+
                          ["rapid+nova"] = true }                                                   -- too many shots
 local traits = {
   { id = "giant", name = "Giant", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "wild", name = "Wild", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
-  { id = "swift", name = "Swift", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
+  { id = "wild", name = "Wild", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "swift", name = "Swift", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
   { id = "homing", name = "Homing", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
   { id = "heavy", name = "Heavy", kind = "heavy", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rapid", name = "Rapid", kind = "rapid", slots = { [0] = true, [1] = true, [3] = true, [5] = true, [6] = true, [8] = true } },
-  { id = "wave", name = "Wave", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
-  { id = "boomerang", name = "Boomerang", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
+  { id = "rapid", name = "Rapid", kind = "rapid", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true, [8] = true } },
+  { id = "wave", name = "Wave", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "boomerang", name = "Boomerang", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true, [6] = true } },
   { id = "grow", name = "Growing", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
   { id = "triple", name = "Triple", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
   { id = "knockback", name = "Knockback", kind = "knockback", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rocket", name = "Rocket", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
-  { id = "mine", name = "Mine", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
+  { id = "rocket", name = "Rocket", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "mine", name = "Mine", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true, [6] = true } },
   { id = "meteor", name = "Meteor", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [5] = true } },
   { id = "gemini", name = "Gemini", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
   { id = "nova", name = "Nova", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
@@ -319,6 +319,7 @@ local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units 
 local ROCKET_FROM, ROCKET_TO = 0.08, 2.5              -- times its speed: almost hangs in the air, then shoots off
 local ROCKET_OUT, ROCKET_WAIT, ROCKET_TIME = 0.07, 0.4, 0.12   -- seconds: out of the arm; until it goes; from slow to fast
 local MINE_AFTER, MINE_SPEED = 0.3, 0.12             -- seconds; times its speed after that
+local MINE_DIVE    = 0.15                            -- Torch: then the fires hang at the height of Mega Man
 local MINE_BLOCK   = 6                               -- blocks get faster by themselves: a fixed speed
 local METEOR_UP, METEOR_AHEAD = 450, 500
 local SWING        = 200                             -- Wave on weapons that are moved: game units to each side
@@ -426,7 +427,7 @@ local function objects(list)
   if not m then return out end
   local a    = read_pointer(m + 0x20 + 0x30 * list)
   local last = read_pointer(m + 0x28 + 0x30 * list)
-  while a and not seen[a] and #out &lt; 200 do
+  while a and not seen[a] and #out &lt; 400 do
     out[#out + 1], seen[a] = a, true
     if a == last then break end
     a = read_pointer(a + 0x18)
@@ -481,21 +482,24 @@ local RUSH_CODE = {
   { 0x24AFAE, { 0x75, 0x3B } },                           -- Rush waits:      weapon is not 0 -&gt; leave
   { 0x24AF0C, { 0x75, 0xDD } },                           -- Rush is used:    weapon is not 0 -&gt; leave
 }
-local function rush_keeps_weapon(on)
+local function no_jumps(code, on)                      -- on: take the jumps out; off: put them back
   local base = getAddress("game.exe")
   if base == 0 then return end
-  for _, c in ipairs(RUSH_CODE) do
+  for _, c in ipairs(code) do
     local now, game, ours = readBytes(base + c[1], #c[2], true), true, true
     if not now then return end
     for i, v in ipairs(c[2]) do game, ours = game and now[i] == v, ours and now[i] == 0x90 end
     if not game and not ours then return end
   end
-  for _, c in ipairs(RUSH_CODE) do
+  for _, c in ipairs(code) do
     local bytes = {}
     for i, v in ipairs(c[2]) do bytes[i] = on and 0x90 or v end
     writeBytes(base + c[1], table.unpack(bytes))
   end
 end
+local function rush_keeps_weapon(on) no_jumps(RUSH_CODE, on) end
+-- Chain Blast with Power Gear: a big bomb that is still there stops the next one. Taken out while Rapid is on.
+local BIG_BOMB_CODE = { { 0x26C2A4, { 0x0F, 0x84, 0x4F, 0xFE, 0xFF, 0xFF } } }
 
 local function resolve_gear_base()
   -- Address Gear Type:  byte,  ["game.exe"+00B87A58] → 4B8, 0: SpeedGear, 1:PowerGear, 2:DoubleGear, 3:Normal
@@ -676,7 +680,10 @@ end
 -- Triple, Gemini, Nova: the game's calls that fire these weapons go through a bit of new code that calls the same
 -- function again rm11_triple_on times (0: as usual). Only done when the game code is exactly the known one; undone on stop.
 local TRIPLE_SITES = {               -- where the call is, what it calls, its bytes
-  { 0x270D42, 0x26EB70, { 0xE8, 0x29, 0xDE, 0xFF, 0xFF } },   -- small Buster shot (charged shots stay single)
+  { 0x270D42, 0x26EB70, { 0xE8, 0x29, 0xDE, 0xFF, 0xFF } },   -- Buster shot
+  { 0x270D27, 0x26E630, { 0xE8, 0x04, 0xD9, 0xFF, 0xFF } },   -- charged Buster with Power Gear: full
+  { 0x270D38, 0x26E630, { 0xE8, 0xF3, 0xD8, 0xFF, 0xFF } },   -- charged Buster with Power Gear: first shot
+  { 0x26022E, 0x26E630, { 0xE8, 0xFD, 0xE3, 0x00, 0x00 } },   -- charged Buster with Power Gear: second shot
   { 0x270C4F, 0x26F4D0, { 0xE8, 0x7C, 0xE8, 0xFF, 0xFF } },   -- Acid Barrier: the shot
   { 0x270C8B, 0x270390, { 0xE8, 0x00, 0xF7, 0xFF, 0xFF } },   -- Blazing Torch
   { 0x270C95, 0x270740, { 0xE8, 0xA6, 0xFA, 0xFF, 0xFF } },   -- Chain Blast
@@ -698,19 +705,23 @@ align 10
 rm11_triple_N:
   push rbx
   push rsi
-  sub rsp,28
+  push rdi
+  sub rsp,20
   mov rbx,rcx
+  mov edi,edx
   mov esi,[rm11_triple_on]
   call game.exe+TARGET
 rm11_triple_more_N:
   test esi,esi
   jle rm11_triple_done_N
   mov rcx,rbx
+  mov edx,edi
   call game.exe+TARGET
   dec esi
   jmp rm11_triple_more_N
 rm11_triple_done_N:
-  add rsp,28
+  add rsp,20
+  pop rdi
   pop rsi
   pop rbx
   ret
@@ -821,6 +832,23 @@ local function clock_tick()
 end
 
 -- ---- traits on live shots: only numbers inside the shot objects are changed ------------------------
+-- Parts of an attack that stand still or are placed by the game: no traits of these kinds.
+local PART_WITHOUT = {
+  uShellPlWe006    = { path = true },                              -- Torch: the first fireball; the fires of the dive take them
+  uShellPlWe007Bom = { path = true, count = true },                -- Chain Blast: explosion
+  uShellPlWe004    = { path = true, count = true },                -- Scramble Thunder: the flash that sends out the sparks
+  uShellPlWe001    = { path = true, count = true, size = true },   -- Acid Barrier itself
+}
+local kind_of = {}
+for _, tr in ipairs(traits) do kind_of[tr.id] = tr.kind end
+local function part_traits(class, has)
+  local without = PART_WITHOUT[class]
+  if not without then return has end
+  local out = {}
+  for id in pairs(has) do if not without[kind_of[id]] then out[id] = true end end
+  return out
+end
+
 local shots      = {}      -- address -&gt; { life, trait, ... } of the shots seen on the last tick
 local shots_time = nil     -- time of the last tick; nil: leave the shots that are already flying alone
 
@@ -944,11 +972,32 @@ local effects  = {}                  -- enemy -&gt; { name, start, done, way }: 
 
 local function on_hit(e, name, hp, lost, now)          -- returns the new HP
   if hit_has.heavy and hp &gt; 1 then hp = math.max(1, hp - lost) end
-  if hit_has.knockback and hp &gt; 0 and not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name) then     -- bosses are never moved
+  if hit_has.knockback and hp &gt; 0 and not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name and not effects[e].top) then     -- bosses are never moved
     local q = resolve_player_base()
-    effects[e] = { name = name, start = now, done = 0, way = q and readFloat(e + 0x50) &lt; readFloat(q + 0x50) and -1 or 1 }
+    local before = effects[e] and effects[e].name == name and effects[e].home       -- hit again on the way down
+    effects[e] = { name = name, start = now, done = 0, home = before or readFloat(e + 0x54), way = q and readFloat(e + 0x50) &lt; readFloat(q + 0x50) and -1 or 1 }
   end
   return hp
+end
+
+-- Some enemies have no gravity of their own and would stay up there: bring them back to their old height. Left alone
+-- when the game makes them fall, and a floor stops them. Returns true while it goes on.
+local FALL_WAIT, FALL_SPEED, FALL_FASTER = 0.1, 1500, 3500          -- seconds; game units per second; and per second more
+local function come_down(e, fx, now)
+  local y, seconds = readFloat(e + 0x54), math.min(now - (fx.last or now), 0.1)
+  local own = y - (fx.y or y)                             -- how the game moved it since the last tick
+  fx.last, fx.y = now, y
+  if y &lt;= fx.home then return false end
+  if now - fx.top &lt; FALL_WAIT then
+    fx.own = (fx.own or 0) + own
+    return true
+  end
+  if not fx.speed and (fx.own or 0) &lt; -20 then return false end      -- falls by itself
+  if fx.speed and own &gt; 5 then return false end                      -- something holds it
+  fx.speed = math.min((fx.speed or 0) + FALL_FASTER * seconds, FALL_SPEED)
+  poke(e, 0x54, math.max(fx.home, y - fx.speed * seconds))
+  fx.y = readFloat(e + 0x54)
+  return fx.y &gt; fx.home
 end
 
 local function hit_tick(now)
@@ -962,12 +1011,15 @@ local function hit_tick(now)
         local old, before = enemy_hp[e], hp
         if old and old.name == name and hp &lt; old.hp and now &lt; hit_until then hp = on_hit(e, name, hp, old.hp - hp, now) end
         local fx = effects[e]
-        if fx and fx.name == name and hp &gt; 0 then
+        if fx and fx.name == name and hp &gt; 0 and fx.top then
+          if come_down(e, fx, now) then going[e] = fx end
+        elseif fx and fx.name == name and hp &gt; 0 then
           local done = 1 - math.max(0, 1 - (now - fx.start) / PUSH_TIME) ^ 2       -- fast at first
           poke(e, 0x50, readFloat(e + 0x50) + (done - fx.done) * PUSH_WAY * fx.way)
           poke(e, 0x54, readFloat(e + 0x54) + (done - fx.done) * PUSH_UP)
           fx.done = done
-          if done &lt; 1 then going[e] = fx end
+          if done &gt;= 1 then fx.top = now end
+          going[e] = fx
         end
         if hp ~= before and same_object(e) then writeInteger(e + 0x183C, hp) end
         seen[e] = { name = name, hp = hp }
@@ -977,8 +1029,10 @@ local function hit_tick(now)
   enemy_hp, effects = seen, going
 end
 
--- Rapid: no wait between shots and twice as many at once. The limits are in the game's weapon settings, so the old
+local BOUNCE_LIMIT = 12              -- the highest limit in the game's settings
+-- Rapid: no wait between shots, and the shots that are still there never stop the next one. The limits are in the game's weapon settings, so the old
 -- numbers are put back afterwards, but only where the player object still leads to the same settings.
+local RAPID_LIMIT = 40               -- objects of one weapon at once; only keeps the screen from getting too full
 local limits = {}                    -- address -&gt; { old, new }
 local function limit_addresses(q, slot)
   if slot == 0 then
@@ -991,7 +1045,10 @@ local function limit_addresses(q, slot)
   end
   local number = readInteger(q + 0x3550 + 4 * slot)    -- weapon number of the slot
   local param  = number and number &gt;= 1 and number &lt;= 8 and read_pointer(q + 0x35F0 + 8 * number)
-  return param and { param + 0xC } or {}
+  if not param then return {} end
+  if number == 2 then return { param + 0x660, param + 0x664 } end      -- Acid: shots out of the barrier
+  if number == 4 then return { param + 0xC, param + 0x10 } end         -- Bounce Ball: +10 while a gear is on
+  return { param + 0xC }                                               -- Block Dropper has 0, for the game that is 1
 end
 
 local function restore_limits()
@@ -1005,17 +1062,20 @@ local function restore_limits()
   limits = {}
 end
 
+local big_bombs = false
 local function rapid_tick()
   local q = resolve_player_base()
-  if not (q and trait and trait.has.rapid) then return restore_limits() end
+  local on = trait and trait.has.rapid and true or false
+  if on ~= big_bombs then big_bombs = on; no_jumps(BIG_BOMB_CODE, on) end
+  if not (q and on) then return restore_limits() end
   local number = weapon == 0 and 0 or readInteger(q + 0x3550 + 4 * weapon)
   if not number or number &gt; 8 then return end
   if readFloat(q + 0x3580 + 4 * number) &gt; 0 then writeFloat(q + 0x3580 + 4 * number, 0.0) end
   for _, a in ipairs(limit_addresses(q, weapon)) do
     local v = readInteger(a)
-    if v and v &gt; 0 and v &lt;= 10 and not limits[a] then
-      limits[a] = { old = v, new = v * 2 }
-      writeInteger(a, v * 2)
+    if v and v &gt;= 0 and v &lt;= BOUNCE_LIMIT and not limits[a] then
+      limits[a] = { old = v, new = RAPID_LIMIT }
+      writeInteger(a, RAPID_LIMIT)
     end
   end
 end
@@ -1026,18 +1086,19 @@ local function spread_volley(now)
   if not volley or now - volley.time &lt; 0.008 then return end
   local v, groups = volley, EXTRA_SHOTS[volley.trait] + 1
   volley = nil
-  if #v.shots &lt; groups then groups = #v.shots end      -- charged shots stay single
+  if #v.shots &lt; groups then groups = #v.shots end      -- fewer than expected
   for i, one in ipairs(v.shots) do
     local a, s = one.a, one.s
     local n    = (i - 1) * groups // #v.shots
     if shots[a] == s and groups &gt; 1 then
       local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
       if v.trait == "nova" then
-        if now - ground.since &gt; 0.06 and not s.has.meteor then
-          turn(a, s.dx, s.dy, math.rad(NOVA_GROUND * n) * (s.dx &lt; 0 and -1 or 1))
-        else turn(a, s.dx, s.dy, math.rad(NOVA_ANGLE * n)) end
+        s.angle = math.rad(NOVA_ANGLE * n)
+        if now - ground.since &gt; 0.06 and not s.has.meteor then s.angle = math.rad(NOVA_GROUND * n) * (s.dx &lt; 0 and -1 or 1) end
+        turn(a, s.dx, s.dy, s.angle)
       elseif v.trait == "triple" then
-        turn(a, s.dx, s.dy, math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n))
+        s.angle = math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n)
+        turn(a, s.dx, s.dy, s.angle)
       elseif v.trait == "gemini" and length &gt; 0 then
         local gap, nx, ny = GEMINI_GAP * (2 * n - 1), -s.dy / length, s.dx / length
         s.x, s.y = readFloat(a + 0x50) + gap * nx, readFloat(a + 0x54) + gap * ny
@@ -1072,20 +1133,66 @@ local function move_shot(s, x, y, now)
 end
 
 -- Blazing Torch: after the small fireball the game makes the fires of the dive, in a list of their own. They do the
--- hitting. They get the size and the hit traits of their fireball; their way stays as the game made it.
-local torch = nil                    -- the last fireball: { has, born }
-local function dive_tick(now, live)
+-- hitting. Each one takes the traits of its fireball. Their way is a plain direction (+1420, game units per frame), the
+-- speed at +1430 is 0 and not used.
+local torch = nil                    -- the last fireball
+local function fireball_of(a)        -- the nearest one: a fire starts about 45 units from it
+  local x, y, best, found = readFloat(a + 0x50), readFloat(a + 0x54), 300, torch
+  for _, s in pairs(shots) do
+    if s.slot == 6 and s.all and s.x then
+      local d = math.sqrt((s.x - x) ^ 2 + (s.y - y) ^ 2)
+      if d &lt; best then best, found = d, s end
+    end
+  end
+  return found
+end
+
+local function fly_fire(a, s, now, seconds, near_enemies)
+  local has, age = s.has, now - s.born_fire
+  if has.homing and age &lt; HOMING_TIME then steer(a, near_enemies(), seconds)
+  elseif has.wave then turn(a, s.dx, s.dy, math.rad(WAVE_ANGLE) * math.cos(age * WAVE_SPEED * 2 * math.pi))
+  elseif has.boomerang and age &gt; BACK_AFTER and not s.back then
+    local q = resolve_player_base()
+    if q then s.back = steer(a, { { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 } }, seconds, BACK_TURN, 1e6) &lt; 150 end
+  end
+  local times = has.homing and HOMING_SPEED or has.swift and SWIFT_SPEED or has.rocket and rocket_speed(age)
+             or has.mine and (age &gt; MINE_DIVE and MINE_SPEED or 1)
+  if times then
+    local x, y = readFloat(a + 0x1420), readFloat(a + 0x1424)
+    local length = math.sqrt(x * x + y * y)
+    if length &gt; 0 then
+      poke(a, 0x1420, x / length * s.length * times)
+      poke(a, 0x1424, y / length * s.length * times)
+    end
+  end
+end
+
+local function dive_tick(now, seconds, live, near_enemies)
   for _, a in ipairs(objects(LIST_DIVE)) do
     object_vtable[a] = readQword(a)
     local life = class_name(a) == "uShellPlWe006_Sub" and readFloat(a + 0x1404)
     if life and not alive(a) then live[a] = shots[a]
     elseif life then
       local s = shots[a]
-      if not s or life &gt; s.life then
-        s = { has = torch and torch.has or {}, slot = 6, born = torch and torch.born or now, size = picture_size(a) }
+      if not s or life &gt; s.life or s.class ~= "uShellPlWe006_Sub" then
+        local ball = fireball_of(a) or {}
+        s = { has = ball.all or {}, slot = 6, class = "uShellPlWe006_Sub", born = ball.born or now, born_fire = now, size = picture_size(a), ball = ball }
         if s.has.giant then make_giant(a, s, shots[a]) end
       end
       s.life, live[a] = life, s
+      if not s.dx and (readFloat(a + 0x1420) ~= 0 or readFloat(a + 0x1424) ~= 0) then        -- the game has set its way
+        local ball, angle = s.ball, s.ball.angle or 0
+        if s.has.wild then
+          ball.wild = ball.wild or math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1)
+          angle = angle + ball.wild
+        end
+        local x = readFloat(a + 0x1420)
+        if s.ball.angle and x * s.ball.fx &lt; 0 then x = -x end        -- turned around, because the fan sent its fireball backwards
+        if angle ~= 0 then turn(a, x, readFloat(a + 0x1424), angle) end
+        s.dx, s.dy = readFloat(a + 0x1420), readFloat(a + 0x1424)
+        s.length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
+      end
+      if s.dx then fly_fire(a, s, now, seconds, near_enemies) end
       if s.has.giant then grow_hit_area(a, s, GIANT_SIZE) end
       if s.has.grow then grow_shot(a, s, now) end
       if s.has.heavy or s.has.knockback then hit_has, hit_until = s.has, now + 0.1 end
@@ -1119,15 +1226,17 @@ local function trait_tick()
   local function near_enemies() enemies = enemies or living_enemies(); return enemies end
   for _, a in ipairs(objects(LIST_SHOTS)) do
     object_vtable[a] = readQword(a)
-    local slot = shot_slot[class_name(a) or ""]
+    local class = class_name(a)
+    local slot  = shot_slot[class or ""]
     local life = slot and readFloat(a + 0x1404)
     if life and not alive(a) then live[a] = shots[a]       -- not ready yet, or dying: only remember it
     elseif life then
       local s = shots[a]
-      if not s or life &gt; s.life then                    -- new shot (the game uses addresses again)
-        s = { has = not first and trait and slot == weapon and trait.has or {}, slot = slot }
+      if not s or life &gt; s.life or s.class ~= class then     -- new shot (the game uses addresses again)
+        local all = not first and trait and slot == weapon and trait.has or {}
+        s = { has = part_traits(class, all), all = all, slot = slot, class = class }
         start_shot(a, s, now, shots[a])
-        if slot == 6 then torch = { has = s.has, born = now } end
+        if slot == 6 then torch = s end
         if s.has.triple or s.has.gemini or s.has.nova then
           local id = s.has.triple and "triple" or s.has.gemini and "gemini" or "nova"
           if not volley or volley.trait ~= id then volley = { time = now, trait = id, slot = slot, shots = {} } end
@@ -1183,7 +1292,7 @@ local function trait_tick()
       s.x, s.y = x, y
     end
   end
-  dive_tick(now, live)
+  dive_tick(now, seconds, live, near_enemies)
   explosion_tick(live)
   shots, shots_time = live, now
   watch_ground(now)
@@ -1278,6 +1387,7 @@ status_entry.OnDeactivate = function(memrec, before)
   trait           = nil
   pcall(restore_limits)
   triple_remove()
+  if big_bombs then big_bombs = false; no_jumps(BIG_BOMB_CODE, false) end
   rush_keeps_weapon(false)
   lock_charge     = false
   autocharge_flag = nil
