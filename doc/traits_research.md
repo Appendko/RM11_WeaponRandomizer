@@ -104,3 +104,38 @@ Which trait works on which weapon: table in the README. No Lua errors; limits an
 - `+1640` / `+1644` are attack flags, not damage. The damage table of a hit object (`+B44 + 4*i`) is refilled by the game.
 
 Not tested: a real boss, long play, leaving a stage while Rapid is on (only offline).
+
+## Fourth round, 2026-12-25: written, only tested offline
+Off in the table (`new_traits = false` in `lua/rm11.lua`; the `try` lists). Nothing below was seen in the game yet.
+
+**New traits**
+| Trait | Effect | To try on |
+|---|---|---|
+| Drain | A hit gives Mega Man 2 HP (one bar), at most every 0.2 s | all nine |
+| Poison | 1 HP every 0.5 s, six times | all nine |
+| Freeze | The enemy is held for 1.5 s; not bosses | all nine |
+| Knockback | The enemy is pushed 150 units away; not bosses | all nine |
+| Orbit | Circles around Mega Man | Buster, Acid, Chain, Bounce, Torch |
+| Rocket | Starts slow, gets 2.5 times as fast | Buster, Acid, Chain, Thunder, Bounce, Torch |
+| Mine | Stops after 0.3 s and hangs in the air | Buster, Block, Acid, Chain, Bounce, Torch |
+| Meteor | Falls from above the nearest enemy | Buster, Acid, Chain, Bounce, Torch |
+| Gemini | Two shots side by side | all but Pile Driver, Tundra Storm |
+| Nova | Six shots in all directions | Buster, Acid, Chain, Torch |
+
+**Existing traits on more weapons**
+| Trait | To try on | Left out, and why |
+|---|---|---|
+| Giant, Growing | Pile, Tundra (size written on every tick, hit area too) | |
+| Wild | Thunder, Torch | Pile, Tundra: they move with Mega Man, direction has no effect (seen) |
+| Swift | Block, Acid, Torch | Pile, Tundra: same reason |
+| Homing | Thunder | Pile, Tundra: same reason |
+| Wave | Block, Thunder, Torch | Pile, Tundra: same reason |
+| Boomerang | Block, Chain, Thunder, Torch | Pile, Tundra: same reason |
+| Triple | Block, Thunder, Bounce | Pile, Tundra: three would sit on the same spot (from the code, not tried) |
+| Rapid | Acid, Tundra | Thunder, Pile: no extra shots (measured) |
+
+- Where speed or direction can not be written, the script changes how far the shot moved since the last tick
+  (`move_shot`: Block Dropper, Acid shot, Torch, Scramble Thunder).
+- All eight weapons fire through one switch at `270C36`, each with its own call. The player's shot list (`BCC90`) grows by
+  itself, so extra shots can not run over its end (code).
+- `rm11_triple_on` is now a count of extra calls: Gemini 1, Triple 2, Nova 5.
