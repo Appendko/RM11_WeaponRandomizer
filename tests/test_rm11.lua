@@ -35,12 +35,17 @@ function writeInteger(a, v) wr(a, "<I4", v) end
 function writeFloat(a, v) wr(a, "<f", v) end
 function writeBytes(a, ...) for i, v in ipairs({ ... }) do mem[a + i - 1] = v end end
 function getAddress() return GAME end
-local CAVE, CALL, assembled = 0x72000000, GAME + 0x270D42, 0
-local CALL_BYTES = { 0xE8, 0x29, 0xDE, 0xFF, 0xFF }
+local CAVE, assembled = 0x72000000, 0
+local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF" }
+local function calls_original()
+  for a, s in pairs(CALLS) do for i = 0, 4 do if mem[GAME + a + i] ~= tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) then return false end end end
+  return true
+end
 function readBytes(a, n) local r = {}; for i = 1, n do r[i] = mem[a + i - 1]; if not r[i] then return nil end end; return r end
 function getAddressSafe(n) if n == "rm11_triple_on" and assembled > 0 then return CAVE end end
 function autoAssemble(s)
-  assembled = assembled + 1; mem[CALL] = 0xE8; mem[CALL + 1] = 0x99
+  assembled = assembled + 1; 
+  for a in pairs(CALLS) do assert(s:find(("game.exe+%X:"):format(a), 1, true), a); mem[GAME + a + 1] = 0x99 end
   for i = 0, 3 do mem[CAVE + i] = 0 end
   return true
 end
@@ -50,7 +55,6 @@ function getAutoAttachList() return { add = function() end } end
 local typed
 function inputQuery() return typed end
 RM11_OPEN = io.open
-local with_new                                        -- also roll the traits that are not tested in the game yet
 local dir, stream = "C:\\fake", nil                  -- the overlay file is kept in memory (thousands of writes)
 function io.open(name, mode)
   assert(name == dir .. "\\overlay\\rm11_stream.js" and mode == "w", name)
@@ -131,10 +135,10 @@ local function new_game()
   vtables, nclass = {}, 0
   for _, p in ipairs({ { 0xC3EFA8, MGR }, { 0xB87A58, GEAR }, { 0xC3F710, INV }, { 0xB87690, SCENE } }) do q(GAME + p[1], p[2]) end
   zero(MGR, 0x500); zero(PLAYER, 0x3800); zero(GEAR, 0x500); zero(INV + 0x3A00, 0x300); zero(SCENE, 0x60)
-  assembled = 0; for i, b in ipairs(CALL_BYTES) do mem[CALL + i - 1] = b end
+  assembled = 0; 
+  for a, s in pairs(CALLS) do for i = 0, 4 do mem[GAME + a + i] = tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) end end
   list(9, { object(0x20000000, "uPlayer") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
   local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local code = f:read("a"); f:close()
-  if with_new then code = code:gsub("local new_traits = false", "local new_traits = true") end
   assert(load(code, "@lua/rm11.lua"))()
 end
 local function start(seed)
@@ -219,18 +223,19 @@ test("a cancelled or bad seed is ignored", function()
   start(); run(1); assert(state().slot)
 end)
 test("traits only appear on weapons where they work; about 30% of those rolls have none", function()
-  start(5); local ok = { [0] = "giant wild swift homing", [1] = "giant wild", [3] = "giant wild", [5] = "giant wild swift homing" }
-  local with, without, seen, last = 0, 0, {}, nil
-  for _ = 1, 3000 do
-    run(5, 0.2); local s = state(); local id = records[21].Description
+  start(5); local with, without, seen, last = 0, 0, {}, nil
+  local ok = { giant = "0123456", wild = "01235", swift = "0345", homing = "012356", heavy = "012345678", rapid = "01356",
+    wave = "0235", boomerang = "025", grow = "0123456", triple = "0236" }
+  for _ = 1, 9000 do
+    run(5, 0.5); local s = state(); local id = records[21].Description
     if s.trait ~= "" then
-      assert(ok[s.slot] and ok[s.slot]:find(s.trait, 1, true), s.trait .. " on slot " .. s.slot); seen[s.trait] = true
+      assert(ok[s.trait] and ok[s.trait]:find(s.slot, 1, true), s.trait .. " on slot " .. s.slot); seen[s.trait .. s.slot] = true
     end
-    if ok[s.slot] and id ~= last then if s.trait == "" then without = without + 1 else with = with + 1 end end
+    if id ~= last then if s.trait == "" then without = without + 1 else with = with + 1 end end
     last = id
   end
-  for _, t in ipairs({ "giant", "wild", "swift", "homing" }) do assert(seen[t], t .. " never came") end
-  near(without / (with + without), 0.30, 0.06)
+  for tr, slots in pairs(ok) do for c in slots:gmatch(".") do assert(seen[tr .. c], tr .. " never came on slot " .. c) end end
+  near(without / (with + without), 0.30, 0.03)
 end)
 test("the table line shows the trait", function()
   start(5); until_roll("giant", 0); assert(records[21].Description:find("Giant Mega Buster", 1, true), records[21].Description)
@@ -346,13 +351,8 @@ test("turning the table off stops all shot changes", function()
   near(readFloat(S1 + 0x70), 1); assert(state().text:find('"active":false', 1, true))
 end)
 
--- ---- new traits: off until they are tested in the game --------------------------------------------
-local function new_test(name, f) test(name, function() with_new = true; new_game(); f() end) end
-test("new traits are never rolled while they are switched off", function()
-  start(5); for _ = 1, 1500 do run(5, 0.2); local s = state()
-    for _, id in ipairs({ "heavy", "rapid", "pierce", "wave", "boomerang", "grow", "triple" }) do assert(s.trait ~= id, id) end end
-end)
-new_test("Heavy doubles the damage of a hit, but leaves the last point to the game", function()
+-- ---- traits of the third round ------------------------------------------------------------------
+test("Heavy doubles the damage of a hit, but leaves the last point to the game", function()
   start(5); until_roll("heavy", 0)
   list(11, { enemy(E1, "uEm001", 0, 0, 20), enemy(E2, "uEm002", 0, 0, 3) }); list(13, { shot(S1, "uShellPlBuster") }); run(0.1)
   wr(E1 + 0x183C, "<i4", 16); wr(E2 + 0x183C, "<i4", 1); run(0.1)
@@ -360,17 +360,17 @@ new_test("Heavy doubles the damage of a hit, but leaves the last point to the ga
   run(0.5); assert(readInteger(E1 + 0x183C, true) == 12)
   wr(E1 + 0x183C, "<i4", 0); run(0.1); assert(readInteger(E1 + 0x183C, true) == 0, "a dead enemy was changed")
 end)
-new_test("Heavy ignores a new enemy at an old address and HP that goes up", function()
+test("Heavy ignores a new enemy at an old address and HP that goes up", function()
   start(5); until_roll("heavy", 0); list(13, { shot(S1, "uShellPlBuster") })
   list(11, { enemy(E1, "uEm800", 0, 0, 30) }); run(0.1); wr(E1 + 0x183C, "<i4", 56); run(0.1); assert(readInteger(E1 + 0x183C, true) == 56)
   list(11, {}); run(0.1); list(11, { enemy(E1, "uEm001", 0, 0, 2) }); run(0.1); assert(readInteger(E1 + 0x183C, true) == 2)
 end)
-new_test("damage without a Heavy shot around stays as it is", function()
+test("damage without a Heavy shot around stays as it is", function()
   start(5); until_roll("heavy", 0); list(11, { enemy(E1, "uEm001", 0, 0, 20) }); run(1); wr(E1 + 0x183C, "<i4", 16); run(0.1)
   assert(readInteger(E1 + 0x183C, true) == 16)
 end)
 local PARAM = 0x71000000
-new_test("Rapid removes the wait and doubles the shot limit, and gives both back", function()
+test("Rapid removes the wait and doubles the shot limit, and gives both back", function()
   for w = 1, 8 do zero(PARAM + w * 0x100, 0x40); q(PLAYER + 0x35F0 + 8 * w, PARAM + w * 0x100); wr(PARAM + w * 0x100 + 0xC, "<i4", 3) end
   for slot, w in ipairs({ 1, 2, 8, 5, 4, 7, 3, 6 }) do wr(PLAYER + 0x3550 + 4 * slot, "<i4", w) end
   start(5); until_roll("rapid", 5); wr(PLAYER + 0x3580 + 4 * 4, "<f", 20); run(0.05)
@@ -379,50 +379,62 @@ new_test("Rapid removes the wait and doubles the shot limit, and gives both back
   until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0x40C) == 3)
   until_roll("rapid", 5); run(0.05); records[21].Active = false; assert(readInteger(PARAM + 0x40C) == 3)
 end)
-new_test("Rapid does not write to settings that are gone", function()
+test("Rapid does not write to settings that are gone", function()
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
   start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6)
   list(9, {}); wr(PARAM + 0xC, "<i4", 77); until_roll("", 0); run(0.1); assert(readInteger(PARAM + 0xC) == 77)
 end)
-new_test("Rapid also works for the Buster settings", function()
+test("Rapid puts the limit back in the next stage when the stage was left while it was on", function()
+  zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
+  start(5); until_roll("rapid", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6)
+  list(9, {}); until_roll("", 0); run(1); list(9, { PLAYER }); run(0.1); assert(readInteger(PARAM + 0xC) == 3, readInteger(PARAM + 0xC))
+end)
+test("Rapid also works for the Buster settings", function()
   zero(PARAM, 0xA00); zero(PARAM + 0x1000, 0x100); q(PLAYER + 0x2E70, PARAM + 0x1000); q(PARAM + 0x1080, PARAM)
   zero(INV + 0x388C, 4); wr(INV + 0x388C, "<i4", 2); wr(PARAM + 0x448, "<i4", 3); wr(PARAM + 0x950, "<i4", 1)
   start(5); until_roll("rapid", 0); run(0.05); assert(readInteger(PARAM + 0x448) == 6 and readInteger(PARAM + 0x950) == 2)
   until_roll("", 0); run(0.05); assert(readInteger(PARAM + 0x448) == 3 and readInteger(PARAM + 0x950) == 1)
 end)
-new_test("Triple turns the extra call on and off with the roll, and fans the three shots out", function()
+test("Homing steers a shot that starts at speed 0 without holding it in place", function()
+  start(5); until_roll("homing", 0); list(11, { enemy(E1, "uEm001", 100, 900, 5) })
+  list(13, { shot(S1, "uShellPlBuster", 1, 0, 0) }); run(0.05); wr(S1 + 0x1430, "<f", 20); run(0.4)
+  near(readFloat(S1 + 0x1430), 20); near(angle(S1), 90, 8)
+end)
+test("Swift leaves a shot with speed 0 alone", function()
+  start(5); until_roll("swift", 0); list(13, { shot(S1, "uShellPlBuster", 1, 0, 0) }); run(0.05); wr(S1 + 0x1430, "<f", 20); run(0.1)
+  near(readFloat(S1 + 0x1430), 20)
+end)
+test("Triple turns the extra call on and off with the roll, and fans the three shots out", function()
   start(5); assert(assembled == 1); until_roll("triple", 0); run(0.02); assert(readInteger(CAVE) == 1)
   list(13, { shot(S1, "uShellPlBuster"), shot(S2, "uShellPlBuster"), shot(S3, "uShellPlBuster") }); run(0.05)
   local a = { angle(S1), angle(S2), angle(S3) }; table.sort(a); near(a[1], -12); near(a[2], 0); near(a[3], 12)
   until_roll("", 5); run(0.02); assert(readInteger(CAVE) == 0)
-  records[21].Active = false; for i, b in ipairs(CALL_BYTES) do assert(mem[CALL + i - 1] == b) end
-  records[21].Active = true; assert(mem[CALL + 1] == 0x99)
+  records[21].Active = false; assert(calls_original())
+  records[21].Active = true; assert(not calls_original())
 end)
-new_test("Triple is never rolled when the game code is not the known one", function()
-  mem[CALL + 1] = 0x11; start(5); assert(assembled == 0)
+test("Triple also works for the Acid shot, Chain Blast and Blazing Torch", function()
+  start(5); for _, slot in ipairs({ 2, 3, 6 }) do until_roll("triple", slot); run(0.02); assert(readInteger(CAVE) == 1) end
+end)
+test("Triple is never rolled when the game code is not the known one", function()
+  mem[GAME + 0x270C95 + 1] = 0x11; start(5); assert(assembled == 0)
   for _ = 1, 1500 do run(5, 0.2); assert(state().trait ~= "triple") end
 end)
-new_test("Pierce gives a shot more HP once", function()
-  start(5); until_roll("pierce", 0); shot(S1, "uShellPlBuster"); wr(S1 + 0x13FC, "<i4", 1); list(13, { S1 }); run(0.05)
-  assert(readInteger(S1 + 0x13FC) == 4); wr(S1 + 0x13FC, "<i4", 2); run(0.1); assert(readInteger(S1 + 0x13FC) == 2)
-end)
-new_test("Wave swings around its first direction", function()
+test("Wave swings around its first direction", function()
   start(5); until_roll("wave", 0); list(13, { shot(S1, "uShellPlBuster") }); local lo, hi = 0, 0
   for _ = 1, 60 do run(1 / 60); lo, hi = math.min(lo, angle(S1)), math.max(hi, angle(S1)) end
   assert(lo < -30 and hi > 30 and lo > -61 and hi < 61, lo .. " " .. hi)
 end)
-new_test("Boomerang comes back to Mega Man", function()
+test("Boomerang comes back to Mega Man", function()
   start(5); until_roll("boomerang", 0); wr(PLAYER + 0x50, "<f", 100); wr(PLAYER + 0x54, "<f", 0)
   local far = 0; local d = fly(99999, 0, 1.6); near(readFloat(S1 + 0x1420) < 0 and 1 or 0, 1)
 end)
-new_test("Grow makes a shot bigger while it flies, up to 3 times", function()
+test("Grow makes a shot bigger while it flies, up to 3 times", function()
   start(5); until_roll("grow", 0); shot(S1, "uShellPlBuster"); wr(S1 + 0x1694, "<i4", 2); wr(S1 + 0x1690, "<f", 20); list(13, { S1 })
   run(0.3); local a = readFloat(S1 + 0x70); assert(a > 1.2 and a < 2.5, a); near(readFloat(S1 + 0x1690), 20 * a, 1)
   run(2); near(readFloat(S1 + 0x70), 3); near(readFloat(S1 + 0x1690), 60, 0.5)
 end)
 
 for _, t in ipairs(tests) do
-  with_new = false
   local ok, err = pcall(function() new_game(); t[2]() end)
   script_running = false
   print((ok and "ok    " or "FAIL  ") .. t[1] .. (ok and "" or "\n        " .. tostring(err)))

@@ -279,22 +279,17 @@ local weapon_names = {
 -- Weapon traits: a random extra that changes the shots of the weapon and is seen on them.
 -- "slots" lists only the weapons on which the trait was seen to work (doc/traits_research.md).
 local no_trait_percent = 30          -- on weapons that can have a trait
-local new_traits = false
 local traits = {
-  { id = "giant",  name = "Giant",  slots = { [0] = true, [1] = true, [3] = true, [5] = true } },
-  { id = "wild",   name = "Wild",   slots = { [0] = true, [1] = true, [3] = true, [5] = true } },
-  { id = "swift",  name = "Swift",  slots = { [0] = true, [5] = true } },
-  { id = "homing", name = "Homing", slots = { [0] = true, [5] = true } },
-  -- new: not tested in the game yet, only rolled with new_traits = true
-  { id = "heavy",  name = "Heavy",  new = true,
-    slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rapid",  name = "Rapid",  new = true,
-    slots = { [0] = true, [1] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "pierce", name = "Pierce", new = true, slots = { [0] = true, [5] = true, [6] = true } },
-  { id = "wave",   name = "Wave",   new = true, slots = { [0] = true, [5] = true } },
-  { id = "boomerang", name = "Boomerang", new = true, slots = { [0] = true, [5] = true } },
-  { id = "grow",   name = "Growing", new = true, slots = { [0] = true, [3] = true, [5] = true } },
-  { id = "triple", name = "Triple", new = true, slots = { [0] = true } },
+  { id = "giant", name = "Giant", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "wild", name = "Wild", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "swift", name = "Swift", slots = { [0] = true, [3] = true, [4] = true, [5] = true } },
+  { id = "homing", name = "Homing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "heavy", name = "Heavy", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
+  { id = "rapid", name = "Rapid", slots = { [0] = true, [1] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "wave", name = "Wave", slots = { [0] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "boomerang", name = "Boomerang", slots = { [0] = true, [2] = true, [5] = true } },
+  { id = "grow", name = "Growing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "triple", name = "Triple", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
 }
 local GIANT_SIZE   = 2.0
 local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
@@ -303,7 +298,6 @@ local HOMING_TURN  = 540             -- degrees per second; slower turns circle 
 local HOMING_SPEED = 0.75
 local HOMING_TIME  = 1.0             -- seconds; after that the shot flies on, so it can not circle forever
 local HOMING_RANGE = 2000            -- game units
-local PIERCE_HP    = 3               -- extra enemies a shot goes through
 local WAVE_ANGLE, WAVE_SPEED = 60, 2 -- degrees; swings per second
 local BACK_AFTER, BACK_TURN  = 0.35, 900             -- Boomerang: seconds; degrees per second
 local GROW_SPEED, GROW_MAX   = 2.5, 3                -- times its size per second; largest size
@@ -602,54 +596,66 @@ local function roll_dice(n)
   return dice
 end
 
--- Triple: the game's one call that fires a small Buster shot goes through a bit of new code that calls it two more
+-- Triple: the game's calls that fire these weapons go through a bit of new code that calls the same function two more
 -- times while rm11_triple_on is 1. Only done when the game code is exactly the known one; undone on stop.
-local TRIPLE_CALL, TRIPLE_ORIG = 0x270D42, { 0xE8, 0x29, 0xDE, 0xFF, 0xFF }
-local TRIPLE_CODE = [[
-alloc(rm11_triple,256,game.exe)
-label(rm11_triple_done)
+local TRIPLE_SITES = {               -- where the call is, what it calls, its bytes
+  { 0x270D42, 0x26EB70, { 0xE8, 0x29, 0xDE, 0xFF, 0xFF } },   -- small Buster shot (charged shots stay single)
+  { 0x270C4F, 0x26F4D0, { 0xE8, 0x7C, 0xE8, 0xFF, 0xFF } },   -- Acid Barrier: the shot
+  { 0x270C8B, 0x270390, { 0xE8, 0x00, 0xF7, 0xFF, 0xFF } },   -- Blazing Torch
+  { 0x270C95, 0x270740, { 0xE8, 0xA6, 0xFA, 0xFF, 0xFF } },   -- Chain Blast
+}
+local TRIPLE_START = [[
+alloc(rm11_triple,1024,game.exe)
 label(rm11_triple_on)
 registersymbol(rm11_triple_on)
 rm11_triple:
+rm11_triple_on:
+  dd 0
+]]
+local TRIPLE_SITE = [[
+label(rm11_triple_N)
+label(rm11_triple_done_N)
+align 10
+rm11_triple_N:
   push rbx
   sub rsp,20
   mov rbx,rcx
-  call game.exe+26EB70
+  call game.exe+TARGET
   cmp dword ptr [rm11_triple_on],0
-  je rm11_triple_done
+  je rm11_triple_done_N
   mov rcx,rbx
-  call game.exe+26EB70
+  call game.exe+TARGET
   mov rcx,rbx
-  call game.exe+26EB70
-rm11_triple_done:
+  call game.exe+TARGET
+rm11_triple_done_N:
   add rsp,20
   pop rbx
   ret
-align 4
-rm11_triple_on:
-  dd 0
-game.exe+270D42:
-  call rm11_triple
 ]]
 local triple_flag = nil              -- address of rm11_triple_on while the new code is in place
 
 local function triple_install()
   triple_flag = nil
-  if not new_traits then return end
-  local bytes = readBytes(getAddress("game.exe") + TRIPLE_CALL, 5, true)
-  for i, b in ipairs(TRIPLE_ORIG) do if not bytes or bytes[i] ~= b then return end end
-  if autoAssemble(TRIPLE_CODE) then triple_flag = getAddressSafe("rm11_triple_on") end
+  local base = getAddress("game.exe")
+  local code, calls = TRIPLE_START, ""
+  for n, site in ipairs(TRIPLE_SITES) do
+    local bytes = readBytes(base + site[1], 5, true)
+    for i, b in ipairs(site[3]) do if not bytes or bytes[i] ~= b then return end end
+    code  = code .. TRIPLE_SITE:gsub("_N", "_" .. n):gsub("TARGET", string.format("%X", site[2]))
+    calls = calls .. string.format("game.exe+%X:\n  call rm11_triple_%d\n", site[1], n)
+  end
+  if autoAssemble(code .. calls) then triple_flag = getAddressSafe("rm11_triple_on") end
 end
 
 local function triple_remove()       -- the new code itself stays in memory: the game may be inside it right now
   if not triple_flag then return end
   writeInteger(triple_flag, 0)
-  writeBytes(getAddress("game.exe") + TRIPLE_CALL, table.unpack(TRIPLE_ORIG))
+  for _, site in ipairs(TRIPLE_SITES) do writeBytes(getAddress("game.exe") + site[1], table.unpack(site[3])) end
   triple_flag = nil
 end
 
 local function trait_possible(tr, slot)
-  return tr.slots[slot] and (new_traits or not tr.new) and (tr.id ~= "triple" or triple_flag)
+  return tr.slots[slot] and (tr.id ~= "triple" or triple_flag)
 end
 
 local function pick_trait(slot, dice)
@@ -709,8 +715,6 @@ local function start_shot(a, s, now)
   elseif s.trait == "wild" then
     turn(a, s.dx, s.dy,
       math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1))
-  elseif s.trait == "pierce" then
-    writeInteger(a + 0x13FC, readInteger(a + 0x13FC) + PIERCE_HP)
   elseif s.trait == "grow" then
     s.size = {}
     for i = 0, 2 do s.size[i] = readFloat(a + 0x70 + 4 * i) end
@@ -807,7 +811,8 @@ end
 local function restore_limits()
   if not next(limits) then return end
   local q, valid = resolve_player_base(), {}
-  if q then for slot = 0, 8 do for _, a in ipairs(limit_addresses(q, slot)) do valid[a] = true end end end
+  if not q then return end           -- not in a stage: wait for the next one
+  for slot = 0, 8 do for _, a in ipairs(limit_addresses(q, slot)) do valid[a] = true end end
   for a, l in pairs(limits) do
     if valid[a] and readInteger(a) == l.new then writeInteger(a, l.old) end
   end
@@ -844,7 +849,7 @@ local function trait_tick()
       end
       s.life  = life
       live[a] = s
-      if s.speed then writeFloat(a + 0x1430, s.speed) end
+      if s.speed and s.speed &gt; 0 then writeFloat(a + 0x1430, s.speed) end   -- 0: the game speeds it up itself
       if s.trait == "giant" then grow_hit_area(a, s, GIANT_SIZE) end
       if s.trait == "heavy" then heavy_until = now + 0.1 end
       if s.trait == "grow" then

@@ -41,14 +41,20 @@ All 9 weapons (including Mega Buster) are eligible. The AutoCharge chip is autom
 
 Some weapons can roll a trait that changes their shots. The trait is shown on the overlay and in the table.
 
-| Trait | Effect | Weapons |
-|-------|--------|---------|
-| Giant | Shots are twice as big and also hit a bigger area | Mega Buster, Bounce Ball, Block Dropper, Chain Blast |
-| Wild | Each shot flies off at its own angle | the same four |
-| Swift | Shots are 1.6 times as fast | Mega Buster, Bounce Ball |
-| Homing | Shots are a little slower and turn toward the nearest enemy | Mega Buster, Bounce Ball |
+| Trait | Effect | Buster | Block | Acid | Chain | Thunder | Bounce | Torch | Pile | Tundra |
+|---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Giant | Twice as big, hits a bigger area | x | x | x | x | x | x | x | | |
+| Growing | Gets bigger as it flies, up to 3 times | x | x | x | x | x | x | x | | |
+| Wild | Each shot flies off at its own angle | x | x | x | x | | x | | | |
+| Swift | 1.6 times as fast | x | | | x | x | x | | | |
+| Homing | Turns toward the nearest enemy | x | x | x | x | | x | x | | |
+| Wave | Swings up and down | x | | x | x | | x | | | |
+| Boomerang | Comes back | x | | x | | | x | | | |
+| Triple | Three shots in a fan (Buster: small shots only) | x | | x | x | | | x | | |
+| Rapid | No wait between shots, twice as many at once | x | x | | x | | x | x | | |
+| Heavy | Hits take double HP; the last hit has to be a normal one | x | x | x | x | x | x | x | x | x |
 
-About 30% of the rolls on these weapons have no trait. The other five weapons have none for now.
+About 30% of all rolls have no trait. On Acid Barrier the traits work on the shot, not on the barrier.
 
 ### Seed
 
