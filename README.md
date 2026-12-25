@@ -56,7 +56,7 @@ Some weapons can roll a trait that changes their shots. The trait is shown on th
 | Growing | Gets bigger as it flies, up to 3 times | x | x | x | x | x | x | x | | |
 | Triple | Three shots in a fan (Buster: small shots only) | x | | x | x | | x | x | | |
 | Knockback | Throws enemies up and away, not bosses | x | x | x | x | x | x | x | x | x |
-| Rocket | Starts slow, ends 2.5 times as fast | x | | x | x | x | x | | | |
+| Rocket | Flies out, almost stops in the air for a moment, then shoots off 2.5 times as fast | x | | x | x | x | x | | | |
 | Mine | Slows down and drifts | x | x | x | | | x | | | |
 | Meteor | Falls from the sky onto the nearest enemy | x | | x | x | | x | | | |
 | Gemini | Two shots side by side (charged Buster shots stay single) | x | | x | x | | x | x | | |

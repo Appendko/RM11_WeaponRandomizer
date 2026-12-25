@@ -316,7 +316,8 @@ local GEMINI_GAP   = 45                                     -- game units up and
 local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between shots: all around; upper half on the ground
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
-local ROCKET_FROM, ROCKET_TO, ROCKET_TIME = 0.25, 2.5, 0.6
+local ROCKET_FROM, ROCKET_TO = 0.08, 2.5              -- times its speed: almost hangs in the air, then shoots off
+local ROCKET_OUT, ROCKET_WAIT, ROCKET_TIME = 0.07, 0.4, 0.12   -- seconds: out of the arm; until it goes; from slow to fast
 local MINE_AFTER, MINE_SPEED = 0.3, 0.12             -- seconds; times its speed after that
 local MINE_BLOCK   = 6                               -- blocks get faster by themselves: a fixed speed
 local METEOR_UP, METEOR_AHEAD = 450, 500
@@ -1047,7 +1048,10 @@ local function spread_volley(now)
   end
 end
 
-local function rocket_speed(age) return ROCKET_FROM + (ROCKET_TO - ROCKET_FROM) * math.min(1, age / ROCKET_TIME) end
+local function rocket_speed(age)
+  if age &lt; ROCKET_OUT then return 1 end
+  return ROCKET_FROM + (ROCKET_TO - ROCKET_FROM) * math.max(0, math.min(1, (age - ROCKET_WAIT) / ROCKET_TIME))
+end
 
 -- Weapons whose speed or direction can not be written: take the way the game moved the shot since the last tick and change that.
 local function move_shot(s, x, y, now)

@@ -199,3 +199,11 @@ Measured on all seven weapons with Giant, plain and Giant next to each other, no
 - Growing on Chain Blast: the explosion starts at its normal size and grows by itself, it does not go on from the bomb.
 - The other weapons were already right in all phases. Acid Barrier: only the shot, not the barrier (on purpose).
 - Not tested in the game: Heavy and Knockback hits by the Torch dive (offline tests only).
+
+## Rocket, second version (2026-12-25)
+
+- First version: 0.25 to 2.5 times the speed over 0.6 s. It passed the plain shot after about 0.4 s and did not look special (user).
+- Now: 0.07 s at normal speed out of the arm, almost hanging (0.08 times) until 0.4 s, then 2.5 times within 0.12 s. Without the first
+  part the shots hung inside the arm cannon and piled up there.
+- Measured in the game, normal shots of Buster (single, fast, charged), Acid, Chain, Thunder and Bounce. Buster: plain 1345 units after 0.5 s,
+  Rocket 520; after 0.8 s plain 2153, Rocket 2499. Not tested with this version: Power Gear, hits on enemies.
