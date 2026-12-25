@@ -279,11 +279,22 @@ local weapon_names = {
 -- Weapon traits: a random extra that changes the shots of the weapon and is seen on them.
 -- "slots" lists only the weapons on which the trait was seen to work (doc/traits_research.md).
 local no_trait_percent = 30          -- on weapons that can have a trait
+local new_traits = false
 local traits = {
   { id = "giant",  name = "Giant",  slots = { [0] = true, [1] = true, [3] = true, [5] = true } },
   { id = "wild",   name = "Wild",   slots = { [0] = true, [1] = true, [3] = true, [5] = true } },
   { id = "swift",  name = "Swift",  slots = { [0] = true, [5] = true } },
   { id = "homing", name = "Homing", slots = { [0] = true, [5] = true } },
+  -- new: not tested in the game yet, only rolled with new_traits = true
+  { id = "heavy",  name = "Heavy",  new = true,
+    slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
+  { id = "rapid",  name = "Rapid",  new = true,
+    slots = { [0] = true, [1] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "pierce", name = "Pierce", new = true, slots = { [0] = true, [5] = true, [6] = true } },
+  { id = "wave",   name = "Wave",   new = true, slots = { [0] = true, [5] = true } },
+  { id = "boomerang", name = "Boomerang", new = true, slots = { [0] = true, [5] = true } },
+  { id = "grow",   name = "Growing", new = true, slots = { [0] = true, [3] = true, [5] = true } },
+  { id = "triple", name = "Triple", new = true, slots = { [0] = true } },
 }
 local GIANT_SIZE   = 2.0
 local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
@@ -292,8 +303,17 @@ local HOMING_TURN  = 540             -- degrees per second; slower turns circle 
 local HOMING_SPEED = 0.75
 local HOMING_TIME  = 1.0             -- seconds; after that the shot flies on, so it can not circle forever
 local HOMING_RANGE = 2000            -- game units
+local PIERCE_HP    = 3               -- extra enemies a shot goes through
+local WAVE_ANGLE, WAVE_SPEED = 60, 2 -- degrees; swings per second
+local BACK_AFTER, BACK_TURN  = 0.35, 900             -- Boomerang: seconds; degrees per second
+local GROW_SPEED, GROW_MAX   = 2.5, 3                -- times its size per second; largest size
+local TRIPLE_ANGLE = 12
 local shot_slot = {                  -- class name of a shot -&gt; weapon slot
   uShellPlBuster = 0, uShellPlWe000 = 1, uShellPlWe003 = 5,
+  uShellPlWe001 = 2, uShellPlWe001Buster = 2, uShellPlWe001Shot = 2,
+  uShellPlWe002 = 7, uShellPlWe002_Bom = 7, uShellPlWe005 = 8,
+  uShellPlWe004 = 4, uShellPlWe004_01 = 4, uShellPlWe004_02 = 4,
+  uShellPlWe006 = 6, uShellPlWe006_00 = 6, uShellPlWe006_01 = 6, uShellPlWe006_Sub = 6,
   uShellPlWe007 = 3, uShellPlWe007Bom = 3, uShellPlWe007Power = 3,
 }
 
@@ -582,9 +602,59 @@ local function roll_dice(n)
   return dice
 end
 
+-- Triple: the game's one call that fires a small Buster shot goes through a bit of new code that calls it two more
+-- times while rm11_triple_on is 1. Only done when the game code is exactly the known one; undone on stop.
+local TRIPLE_CALL, TRIPLE_ORIG = 0x270D42, { 0xE8, 0x29, 0xDE, 0xFF, 0xFF }
+local TRIPLE_CODE = [[
+alloc(rm11_triple,256,game.exe)
+label(rm11_triple_done)
+label(rm11_triple_on)
+registersymbol(rm11_triple_on)
+rm11_triple:
+  push rbx
+  sub rsp,20
+  mov rbx,rcx
+  call game.exe+26EB70
+  cmp dword ptr [rm11_triple_on],0
+  je rm11_triple_done
+  mov rcx,rbx
+  call game.exe+26EB70
+  mov rcx,rbx
+  call game.exe+26EB70
+rm11_triple_done:
+  add rsp,20
+  pop rbx
+  ret
+align 4
+rm11_triple_on:
+  dd 0
+game.exe+270D42:
+  call rm11_triple
+]]
+local triple_flag = nil              -- address of rm11_triple_on while the new code is in place
+
+local function triple_install()
+  triple_flag = nil
+  if not new_traits then return end
+  local bytes = readBytes(getAddress("game.exe") + TRIPLE_CALL, 5, true)
+  for i, b in ipairs(TRIPLE_ORIG) do if not bytes or bytes[i] ~= b then return end end
+  if autoAssemble(TRIPLE_CODE) then triple_flag = getAddressSafe("rm11_triple_on") end
+end
+
+local function triple_remove()       -- the new code itself stays in memory: the game may be inside it right now
+  if not triple_flag then return end
+  writeInteger(triple_flag, 0)
+  writeBytes(getAddress("game.exe") + TRIPLE_CALL, table.unpack(TRIPLE_ORIG))
+  triple_flag = nil
+end
+
+local function trait_possible(tr, slot)
+  return tr.slots[slot] and (new_traits or not tr.new) and (tr.id ~= "triple" or triple_flag)
+end
+
 local function pick_trait(slot, dice)
   local can = {}
-  for _, tr in ipairs(traits) do if tr.slots[slot] then can[#can + 1] = tr end end
+  for _, tr in ipairs(traits) do if trait_possible(tr, slot) then can[#can + 1] = tr end end
   if #can == 0 or dice(1, 100) &lt;= no_trait_percent then return nil end
   return can[dice(1, #can)]
 end
@@ -629,14 +699,25 @@ local function turn(a, x, y, angle)
   writeFloat(a + 0x1424, x * s + y * c)
 end
 
+local volley_time, volley_shots = 0, 0                 -- Triple: which of the three shots is next
 local function start_shot(a, s, now)
+  s.born, s.dx, s.dy = now, readFloat(a + 0x1420), readFloat(a + 0x1424)
   if s.trait == "giant" then
     for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
   elseif s.trait == "swift" then
     s.speed = readFloat(a + 0x1430) * SWIFT_SPEED
   elseif s.trait == "wild" then
-    turn(a, readFloat(a + 0x1420), readFloat(a + 0x1424),
+    turn(a, s.dx, s.dy,
       math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1))
+  elseif s.trait == "pierce" then
+    writeInteger(a + 0x13FC, readInteger(a + 0x13FC) + PIERCE_HP)
+  elseif s.trait == "grow" then
+    s.size = {}
+    for i = 0, 2 do s.size[i] = readFloat(a + 0x70 + 4 * i) end
+  elseif s.trait == "triple" then
+    if now - volley_time &gt; 0.03 or volley_shots &gt;= 3 then volley_time, volley_shots = now, 0 end
+    turn(a, s.dx, s.dy, math.rad(TRIPLE_ANGLE) * (volley_shots == 2 and -1 or volley_shots))
+    volley_shots = volley_shots + 1
   elseif s.trait == "homing" then
     s.speed = readFloat(a + 0x1430) * HOMING_SPEED
     s.steer_until = now + HOMING_TIME
@@ -647,13 +728,15 @@ end
 -- Shape at +1670: type +1694, 2 = round with radius +1690, 0 = box with two corners +1670 and +1680.
 -- Some shots get their shape later or a new one in flight: every value the script did not write is new.
 local HIT_ROUND, HIT_BOX = { 0x1690 }, { 0x1670, 0x1674, 0x1678, 0x1680, 0x1684, 0x1688 }
-local function grow_hit_area(a, s)
+local function grow_hit_area(a, s, times)
   local kind = readInteger(a + 0x1694)
-  s.hit = s.hit or {}
+  s.hit, s.hit_base = s.hit or {}, s.hit_base or {}
   for _, o in ipairs(kind == 2 and HIT_ROUND or kind == 0 and HIT_BOX or {}) do
     local v = readFloat(a + o)
-    if v and v ~= 0 and v ~= s.hit[o] and math.abs(v) &lt;= 200 then
-      writeFloat(a + o, v * GIANT_SIZE)
+    if v and v ~= s.hit[o] then s.hit_base[o] = v end
+    local base = s.hit_base[o]
+    if base and base ~= 0 and math.abs(base) &lt;= 200 then
+      writeFloat(a + o, base * times)
       s.hit[o] = readFloat(a + o)
     end
   end
@@ -668,18 +751,82 @@ local function living_enemies()
   return out
 end
 
-local function steer(a, enemies, seconds)
+local function steer(a, enemies, seconds, speed, range)   -- returns the distance to the nearest one
   local x, y = readFloat(a + 0x50), readFloat(a + 0x54)
-  local best, bx, by = HOMING_RANGE
+  local best, bx, by = range or HOMING_RANGE
   for _, e in ipairs(enemies) do
     local d = math.sqrt((e.x - x) ^ 2 + (e.y - y) ^ 2)
     if d &lt; best then best, bx, by = d, e.x - x, e.y - y end
   end
-  if not bx then return end
+  if not bx then return best end
   local dx, dy = readFloat(a + 0x1420), readFloat(a + 0x1424)
   local diff   = math.atan(dx * by - dy * bx, dx * bx + dy * by)     -- angle from the direction to the enemy
-  local most   = math.rad(HOMING_TURN) * seconds
+  local most   = math.rad(speed or HOMING_TURN) * seconds
   turn(a, dx, dy, math.max(-most, math.min(most, diff)))
+  return best
+end
+
+-- Heavy: when an enemy loses HP while a Heavy shot is around, it loses the same again. At least 1 HP stays, so the
+-- game itself handles every defeat.
+local heavy_until, enemy_hp = 0, {}
+local function heavy_tick(now)
+  local seen = {}
+  if (trait and trait.id == "heavy") or now &lt; heavy_until then
+    for _, e in ipairs(objects(LIST_ENEMIES)) do
+      local hp = class_name(e) and readInteger(e + 0x183C, true)
+      if hp then
+        local old = enemy_hp[e]
+        if old and hp &gt; 1 and hp &lt; old and now &lt; heavy_until then
+          hp = math.max(1, hp - (old - hp))
+          writeInteger(e + 0x183C, hp)
+        end
+        seen[e] = hp
+      end
+    end
+  end
+  enemy_hp = seen
+end
+
+-- Rapid: no wait between shots and twice as many at once. The limits are in the game's weapon settings, so the old
+-- numbers are put back afterwards, but only where the player object still leads to the same settings.
+local limits = {}                    -- address -&gt; { old, new }
+local function limit_addresses(q, slot)
+  if slot == 0 then
+    local res   = read_pointer(q + 0x2E70)
+    local param = res and read_pointer(res + 0x80)
+    local inv   = resolve_inv_base()
+    local level = inv and readInteger(inv + 0x388C)    -- difficulty
+    if not param or not level or level &gt; 3 then return {} end
+    return { param + 0x440 + 4 * level, param + 0x950 }
+  end
+  local number = readInteger(q + 0x3550 + 4 * slot)    -- weapon number of the slot
+  local param  = number and number &gt;= 1 and number &lt;= 8 and read_pointer(q + 0x35F0 + 8 * number)
+  return param and { param + 0xC } or {}
+end
+
+local function restore_limits()
+  if not next(limits) then return end
+  local q, valid = resolve_player_base(), {}
+  if q then for slot = 0, 8 do for _, a in ipairs(limit_addresses(q, slot)) do valid[a] = true end end end
+  for a, l in pairs(limits) do
+    if valid[a] and readInteger(a) == l.new then writeInteger(a, l.old) end
+  end
+  limits = {}
+end
+
+local function rapid_tick()
+  local q = resolve_player_base()
+  if not (q and trait and trait.id == "rapid") then return restore_limits() end
+  local number = weapon == 0 and 0 or readInteger(q + 0x3550 + 4 * weapon)
+  if not number or number &gt; 8 then return end
+  if readFloat(q + 0x3580 + 4 * number) &gt; 0 then writeFloat(q + 0x3580 + 4 * number, 0.0) end
+  for _, a in ipairs(limit_addresses(q, weapon)) do
+    local v = readInteger(a)
+    if v and v &gt; 0 and v &lt;= 10 and not limits[a] then
+      limits[a] = { old = v, new = v * 2 }
+      writeInteger(a, v * 2)
+    end
+  end
 end
 
 local function trait_tick()
@@ -698,7 +845,21 @@ local function trait_tick()
       s.life  = life
       live[a] = s
       if s.speed then writeFloat(a + 0x1430, s.speed) end
-      if s.trait == "giant" then grow_hit_area(a, s) end
+      if s.trait == "giant" then grow_hit_area(a, s, GIANT_SIZE) end
+      if s.trait == "heavy" then heavy_until = now + 0.1 end
+      if s.trait == "grow" then
+        local times = math.min(1 + GROW_SPEED * (now - s.born), GROW_MAX)
+        for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, s.size[i] * times) end
+        grow_hit_area(a, s, times)
+      elseif s.trait == "wave" then
+        turn(a, s.dx, s.dy, math.rad(WAVE_ANGLE) * math.cos((now - s.born) * WAVE_SPEED * 2 * math.pi))
+      elseif s.trait == "boomerang" and now - s.born &gt; BACK_AFTER and not s.back then
+        local q = resolve_player_base()
+        if q then
+          local home = { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 }   -- the height of the Buster
+          s.back = steer(a, { home }, seconds, BACK_TURN, 1e6) &lt; 150                -- caught: flies on
+        end
+      end
       if s.steer_until and now &lt; s.steer_until then
         enemies = enemies or living_enemies()
         steer(a, enemies, seconds)
@@ -706,6 +867,9 @@ local function trait_tick()
     end
   end
   shots, shots_time = live, now
+  heavy_tick(now)
+  rapid_tick()
+  if triple_flag then writeInteger(triple_flag, trait and trait.id == "triple" and 1 or 0) end
 end
 
 math.randomseed(os.time())
@@ -759,7 +923,8 @@ status_entry.OnActivate = function(memrec, before)
   seed, typed_seed = typed_seed or math.random(1, 32767) * 30000 + math.random(0, 29999), nil
   roll_count = 0
   seed_entry.Description = '"' .. SEED_HELP .. ' | now: ' .. seed .. '"'
-  shots, shots_time = {}, nil
+  shots, shots_time, enemy_hp, heavy_until = {}, nil, {}, 0
+  triple_install()
   timer_setEnabled(gauge_timer, true)
   timer_setEnabled(trait_timer, true)
   randomize()              -- sets new_interval and calls timer_setInterval(t, ...)
@@ -784,6 +949,8 @@ status_entry.OnDeactivate = function(memrec, before)
   timer_setEnabled(trait_timer, false)
   timer_setEnabled(stream_timer, false)
   trait           = nil
+  pcall(restore_limits)
+  triple_remove()
   lock_charge     = false
   autocharge_flag = nil
   inv_base        = nil

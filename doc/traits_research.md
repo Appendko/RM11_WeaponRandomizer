@@ -87,3 +87,15 @@ Not tested: damage, whether the hit area grows with the picture, colors, cooldow
   the weapon jams.** The limit is read in `26C090` from the weapon settings.
 
 Not tested: a real boss (the check goes by class name `uEm8xx` / `uEm9xx`), Homing with walls, long play.
+
+## Third round, 2026-12-25: written offline, NOT tried in the game (`new_traits = false` in `lua/rm11.lua`)
+| Trait | How | From the code |
+|---|---|---|
+| Heavy | an enemy that loses HP to a Heavy shot loses the same again, at least 1 HP stays | the damage table of a hit object (`+B44 + 4*i`) is refilled by the game |
+| Rapid | cooldown 0, shot limit doubled and put back | limits: Buster `[[player+2E70]+80]+440 + 4*difficulty` and `+950`; others `[player+35F0 + 8*weapon]+C` |
+| Pierce | shot HP `+13FC` + 3 | `2938E0` takes HP off per hit, the shot ends at 0 |
+| Wave, Boomerang, Growing | direction, size and hit shape each tick | same fields as before |
+| Triple | the call at `270D42` to `26EB70` (small shot) goes through new code that calls it three times | charged shots stay single |
+
+- `+1640` / `+1644` are attack flags, not damage.
+- `270D5B` lowers the player's `+3578` after each shot, so that is a count of waiting shots, not of flying ones.
