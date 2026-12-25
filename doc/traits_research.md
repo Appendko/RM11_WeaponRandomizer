@@ -103,7 +103,7 @@ Which trait works on which weapon: table in the README. No Lua errors; limits an
 - **Chain Blast:** down + fire explodes the bomb by hand.
 - `+1640` / `+1644` are attack flags, not damage. The damage table of a hit object (`+B44 + 4*i`) is refilled by the game.
 
-Not tested: a real boss, long play, leaving a stage while Rapid is on (only offline).
+A real boss and leaving a stage with Rapid on: see the last section.
 
 ## Fourth round, 2026-12-25 (Cheat Engine 7.7, seen in the game)
 Which trait is on which weapon: table in the README. No Lua errors, no weapon jammed, code and limits back to normal.
@@ -139,7 +139,7 @@ Which trait is on which weapon: table in the README. No Lua errors, no weapon ja
 | Rocket, Meteor | Block Dropper | blocks already speed up and fall from above |
 | Rapid | Acid Barrier, Scramble Thunder, Pile Driver | no extra shots (measured) |
 
-Not tested: a real boss, long play, leaving a stage with Rapid on.
+A real boss and leaving a stage with Rapid on: see the last section.
 
 IHX_Rnd traits (compared 2026-12-25): Heavy, Rapid, Giant's exist here in some form. Light, Wasted, Fairy's, Legendary
 change damage, energy per shot and fire rate. Energy per shot was not looked for in this game yet.
@@ -152,9 +152,30 @@ change damage, energy per shot and fire rate. Energy per shot was not looked for
   Gemini + Wave, Heavy + Knockback, Triple + Meteor, Homing + Knockback, plus 48 s of random pairs. No errors, no jam
   (also Rapid + Triple). Not every pair was tried.
 
-## Nova, second version: only tested offline, off (`new_nova = false`)
-- First version: six directions, 60 degrees apart, but the Buster pictures all keep pointing the way Mega Man faces, and two shots
-  fly into the floor (seen in the demo clip).
-- New: on the ground the six shots use the upper half, 36 degrees apart; in the air (height changed in the last 0.06 s) all around.
-- New: the picture of every bent Buster shot is turned with its direction (rotation `+60`, a quaternion; 0 0 0 1 in a saved
-  shot flying right). Not seen in the game: whether the game draws it that way or resets it.
+## Nova, second version, 2026-12-25 (seen in the game, on)
+- First version: six directions, 60 degrees apart, but the Buster pictures all kept pointing the way Mega Man faces, and two
+  shots flew into the floor.
+- On the ground the six shots use the upper half, 36 degrees apart; in the air (height changed in the last 0.06 s) all around.
+- The picture of every bent Buster shot is turned with its direction (rotation `+60`, a quaternion). Also for Wave, Wild,
+  Triple, Homing and Meteor. Seen facing left and right, also with charged Power Gear shots.
+
+## Crash in the boss fight and its fix, 2026-12-25
+- **What happened:** `game.exe+7BBC78`, access violation, about 80 s into Block Man, just after Triple. The bad pointer was
+  `3F7E98FD3DD61304`: sine and cosine of 6 degrees, so the turned picture of a Triple shot (12 degrees).
+- **Why:** the game had deleted the shot and used its memory again, and the script still wrote to it. Ticks were slow at that time
+  (4 to 8 ms, once 51 ms; normal: under 1 ms). Why they were slow is not known, it did not come back in the second run.
+- **State of a shot or enemy: `+10`, last 3 bits.** 1 new, 2 alive, 3 and 4 dying, then deleted. Measured for 13 shot classes
+  (over 490 shots): 30 ms or more from leaving state 2 to deleted. Not measured for enemies.
+- **Fix:** `poke()` checks "alive and same object" right before every write. The older traits had the same gap.
+- After the fix: 6 minutes of constant shooting at Block Man (both forms, 23 trait and weapon pairs) and random rolls: no crash, no
+  Lua error, slowest tick 5 ms. The crash was not made to happen again with the old code, so the proof is the dump and the offline test.
+
+## Real boss and leaving a stage, 2026-12-25 (seen in the game)
+- Block Man is class `uEm800`, 56 HP. Knockback does not move him, all traits hit him. Not tested: the 10 s gear pause when he falls
+  (he was kept alive so the stage was not won and nothing was saved).
+- His big form only takes damage at the red core. Homing aims at his feet, so from the ground it never hits; with jumps it hits
+  about as often as other shots. Nova hits the core from the ground.
+- Leaving a stage with Rapid on: the doubled limit stays in the game's memory and is put back in the next stage. With Rapid still on it
+  is not doubled twice.
+- All weapons only appear when a stage is entered after the table was turned on, not after losing a life.
+- The restart points of a stage are area numbers; area changes work by position only while Mega Man is on a ladder (for test runs).

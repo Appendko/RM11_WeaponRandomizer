@@ -7,13 +7,19 @@ local writes = {}                                    -- address -> number of wri
 
 -- ---- fake Cheat Engine -------------------------------------------------------------------------
 local script_running = false
+local delete_at, gone, stray                         -- the game deletes the object gone.a at read number delete_at
 local function rd(a, fmt)
+  if script_running and delete_at then
+    delete_at = delete_at - 1
+    if delete_at == 0 then delete_at = nil; gone.now = true; gone.reuse() end
+  end
   local n, t = string.packsize(fmt), {}
   for i = 0, n - 1 do local b = mem[a + i]; if not b then return nil end; t[i + 1] = string.char(b) end
   return (string.unpack(fmt, table.concat(t)))
 end
 local function wr(a, fmt, v)
   if script_running then
+    if gone and gone.now and a >= gone.a and a < gone.a + 0x2960 then stray = stray or string.format("+%X", a - gone.a) end
     assert(mem[a], string.format("script wrote to unmapped memory %X", a)); writes[a] = (writes[a] or 0) + 1
   end
   local s = string.pack(fmt, v)
@@ -121,7 +127,7 @@ local function list(n, objs)
 end
 local function object(a, name, x, y)
   if not mem[a] then zero(a, 0x2960) end
-  q(a, class(name)); wr(a + 0x50, "<f", x or 0); wr(a + 0x54, "<f", y or 0)
+  q(a, class(name)); wr(a + 0x10, "<I4", 0x14C62); wr(a + 0x50, "<f", x or 0); wr(a + 0x54, "<f", y or 0)
   return a
 end
 local function enemy(a, name, x, y, hp) object(a, name, x, y); wr(a + 0x183C, "<i4", hp); return a end
@@ -134,7 +140,6 @@ end
 local function load_script()
   local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local code = f:read("a"); f:close()
   local on; code, on = code:gsub("legendary_percent = %d+", "legendary_percent = " .. (LEGENDARY or 5)); assert(on == 1)
-  code, on = code:gsub("local new_nova = false", "local new_nova = true"); assert(on <= 1)
   if FORCE then                                      -- { a, b }: every roll is this Legendary
     local n; code, n = code:gsub("= pick_trait%(weapon, dice%)", "= legendary(FORCE[1], FORCE[2])"); assert(n == 1)
   end
@@ -142,6 +147,7 @@ local function load_script()
 end
 local function new_game()
   mem, writes, timers, records, frame, typed, FORCE = {}, {}, {}, {}, nil, nil, nil
+  delete_at, gone, stray = nil, nil, nil
   now = 1000.0
   vtables, nclass = {}, 0
   for _, p in ipairs({ { 0xC3EFA8, MGR }, { 0xB87A58, GEAR }, { 0xC3F710, INV }, { 0xB87690, SCENE } }) do q(GAME + p[1], p[2]) end
@@ -577,6 +583,48 @@ test("Legendary Rapid + Triple: more shots at once and three per press", functio
   zero(PARAM, 0x40); q(PLAYER + 0x35F0 + 8 * 4, PARAM); wr(PARAM + 0xC, "<i4", 3); wr(PLAYER + 0x3550 + 4 * 5, "<i4", 4)
   both("rapid", "triple", 5); run(0.05); assert(readInteger(PARAM + 0xC) == 6 and readInteger(CAVE) == 2)
 end)
+
+-- The game runs on while the script works: a shot or an enemy can be deleted and its memory used again at any moment.
+-- (Seen on 2026-12-25: the turned picture of a Triple shot was written into another object, the game crashed.)
+local function deleted_any_time(tr, slot, name)
+  LEGENDARY = 0; load_script(); LEGENDARY = nil; start(1); until_roll(tr, slot); if tr == "nova" then jumping() end
+  local ends, other = false, class("uEffect")
+  for _, victim in ipairs({ S2, E1 }) do
+    local k = 0
+    repeat
+      k = k + 1
+      list(11, { enemy(E1, "uEm001", 700, 300, 40) })
+      list(13, { shot(S1, name, -1, 0), shot(S2, name, -1, 0), shot(S3, name, -1, 0) }); run(0.03)
+      for i, a in ipairs({ S1, S2, S3 }) do wr(a + 0x1404, "<f", 300 - 1); wr(a + 0x50, "<f", 100 + 9 * k % 50) end
+      wr(E1 + 0x183C, "<i4", 36)
+      gone = { a = victim, reuse = function() local v = string.pack("<i8", other); for i = 1, 8 do mem[victim + i - 1] = v:byte(i) end end }; delete_at = k
+      run(0.012, 0.012); ends = delete_at ~= nil                -- a whole tick without reaching read k: all moments were tried
+      assert(not stray, string.format("%s, slot %d: wrote to %s of a deleted %s (read %d)", tr, slot, stray or "", victim == E1 and "enemy" or "shot", k))
+      delete_at, gone = nil, nil
+      list(13, {}); list(11, {}); run(0.03)
+    until ends or k > 600
+    assert(k > 5 and ends, "reads " .. k)
+  end
+end
+test("a shot or enemy in its last two frames (state 3, 4) is not written to", function()
+  LEGENDARY = 0; load_script(); LEGENDARY = nil; start(1); until_roll("knockback", 0)
+  list(11, { enemy(E1, "uEm001", 700, 300, 40) }); list(13, { shot(S1, "uShellPlBuster") }); run(0.1)
+  wr(E1 + 0x183C, "<i4", 36); run(0.02); assert(pos(E1) ~= 700)                          -- it flies away
+  wr(E1 + 0x10, "<I4", 0x10C63); run(0.02); local x = pos(E1); run(0.1); assert(pos(E1) == x)
+  list(13, {}); list(11, {})
+  timers, records = {}, {}; load_script(); start(1); until_roll("grow", 0)
+  list(13, { shot(S1, "uShellPlBuster") }); run(0.3); local size = readFloat(S1 + 0x70); assert(size > 1.2, size)
+  wr(S1 + 0x10, "<I4", 0x10C64); run(0.02); size = readFloat(S1 + 0x70); run(0.3); assert(readFloat(S1 + 0x70) == size)
+end)
+test("a shot that is not ready yet (state 1) gets its trait as soon as it is", function()
+  start(5); until_roll("giant", 0); list(13, { shot(S1, "uShellPlBuster") }); wr(S1 + 0x10, "<I4", 0x14C61); run(0.05); near(readFloat(S1 + 0x70), 1)
+  wr(S1 + 0x10, "<I4", 0x14C62); run(0.05); near(readFloat(S1 + 0x70), 2)
+end)
+for _, t in ipairs({ { "giant", 0 }, { "wild", 0 }, { "swift", 0 }, { "homing", 0 }, { "heavy", 0 }, { "wave", 0 }, { "boomerang", 0 }, { "grow", 0 },
+  { "triple", 0 }, { "knockback", 0 }, { "rocket", 0 }, { "mine", 0 }, { "meteor", 0 }, { "gemini", 0 }, { "nova", 0 },
+  { "wave", 1, "uShellPlWe000" }, { "swift", 1, "uShellPlWe000" }, { "mine", 1, "uShellPlWe000" }, { "rocket", 5, "uShellPlWe003" } }) do
+  test("nothing is written to a deleted shot or enemy: " .. t[1] .. ", weapon " .. t[2], function() deleted_any_time(t[1], t[2], t[3] or "uShellPlBuster") end)
+end
 
 local part, parts = (arg[1] or "1/1"):match("^(%d+)/(%d+)$")
 local mine = {}

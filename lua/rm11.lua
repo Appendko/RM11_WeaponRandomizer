@@ -58,7 +58,6 @@ local BACK_AFTER, BACK_TURN  = 0.35, 900             -- Boomerang: seconds; degr
 local GROW_SPEED, GROW_MAX   = 2.5, 3                -- times its size per second; largest size
 local TRIPLE_ANGLE = { [0] = 12, [2] = 12, [3] = 12, [5] = 15, [6] = 12 }   -- degrees, per weapon slot
 local GEMINI_GAP   = 45                                     -- game units up and down
-local new_nova = false                                      -- turned pictures, Nova on the ground: off until seen in the game
 local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between shots: all around; upper half on the ground
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
@@ -150,6 +149,14 @@ local function class_name(obj)
   end
   return name
 end
+
+-- The game deletes shots and enemies while this script works, and uses the memory for other things at once. A write that
+-- comes too late hits another object and can crash the game. So right before every write: still the same object, and alive.
+-- State (+10, last 3 bits): 1 new, 2 alive, 3 and 4 dying. It is deleted 30 ms or more after it left state 2.
+local object_vtable = {}                -- shot or enemy -> its vtable at the start of the tick
+local function alive(a) return (readInteger(a + 0x10) or 0) & 7 == 2 end
+local function same_object(a) return object_vtable[a] and alive(a) and readQword(a) == object_vtable[a] end
+local function poke(a, offset, v) if same_object(a) then writeFloat(a + offset, v) end end
 
 local LIST_ENEMIES, LIST_SHOTS = 11, 13
 local function objects(list)
@@ -503,8 +510,8 @@ local shots_time = nil     -- time of the last tick; nil: leave the shots that a
 
 local function turn(a, x, y, angle)
   local c, s = math.cos(angle), math.sin(angle)
-  writeFloat(a + 0x1420, x * c - y * s)
-  writeFloat(a + 0x1424, x * s + y * c)
+  poke(a, 0x1420, x * c - y * s)
+  poke(a, 0x1424, x * s + y * c)
 end
 
 -- The picture of a Buster shot does not follow its direction, so it is turned with it (rotation: quaternion at +60).
@@ -514,8 +521,8 @@ local function turn_picture(a, s)
   if not s.turned and math.abs(half) < 0.001 then return end
   s.turned = s.turned or { readFloat(a + 0x60), readFloat(a + 0x64), readFloat(a + 0x68), readFloat(a + 0x6C) }
   local q, n, c = s.turned, math.sin(half), math.cos(half)
-  writeFloat(a + 0x60, c * q[1] - n * q[2]); writeFloat(a + 0x64, c * q[2] + n * q[1])
-  writeFloat(a + 0x68, c * q[3] + n * q[4]); writeFloat(a + 0x6C, c * q[4] - n * q[3])
+  poke(a, 0x60, c * q[1] - n * q[2]); poke(a, 0x64, c * q[2] + n * q[1])
+  poke(a, 0x68, c * q[3] + n * q[4]); poke(a, 0x6C, c * q[4] - n * q[3])
 end
 
 local ground = { y = nil, since = 0 }                  -- how long Mega Man has been at the same height
@@ -531,7 +538,7 @@ local function start_shot(a, s, now)
   s.fx, s.fy = s.dx, s.dy
   s.x, s.y = readFloat(a + 0x50), readFloat(a + 0x54)
   if s.has.giant then
-    for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
+    for i = 0, 2 do poke(a, 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
   end
   if s.has.swift then
     if MOVE_SPEED[s.slot] then s.way = SWIFT_SPEED else s.speed = readFloat(a + 0x1430) * SWIFT_SPEED end
@@ -565,7 +572,7 @@ local function grow_hit_area(a, s, times)
     if v and v ~= s.hit[o] then s.hit_base[o] = v end
     local base = s.hit_base[o]
     if base and base ~= 0 and math.abs(base) <= 200 then
-      writeFloat(a + o, base * times)
+      poke(a, o, base * times)
       s.hit[o] = readFloat(a + o)
     end
   end
@@ -614,6 +621,7 @@ local function hit_tick(now)
   local seen, going = {}, {}
   if (trait and (trait.has.heavy or trait.has.knockback)) or now < hit_until or next(effects) then
     for _, e in ipairs(objects(LIST_ENEMIES)) do
+      object_vtable[e] = readQword(e)
       local name = class_name(e)
       local hp   = name and readInteger(e + 0x183C, true)
       if hp then
@@ -622,12 +630,12 @@ local function hit_tick(now)
         local fx = effects[e]
         if fx and fx.name == name and hp > 0 then
           local done = 1 - math.max(0, 1 - (now - fx.start) / PUSH_TIME) ^ 2       -- fast at first
-          writeFloat(e + 0x50, readFloat(e + 0x50) + (done - fx.done) * PUSH_WAY * fx.way)
-          writeFloat(e + 0x54, readFloat(e + 0x54) + (done - fx.done) * PUSH_UP)
+          poke(e, 0x50, readFloat(e + 0x50) + (done - fx.done) * PUSH_WAY * fx.way)
+          poke(e, 0x54, readFloat(e + 0x54) + (done - fx.done) * PUSH_UP)
           fx.done = done
           if done < 1 then going[e] = fx end
         end
-        if hp ~= before then writeInteger(e + 0x183C, hp) end
+        if hp ~= before and same_object(e) then writeInteger(e + 0x183C, hp) end
         seen[e] = { name = name, hp = hp }
       end
     end
@@ -691,7 +699,7 @@ local function spread_volley(now)
     if shots[a] == s and groups > 1 then
       local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
       if v.trait == "nova" then
-        if new_nova and now - ground.since > 0.06 and not s.has.meteor then
+        if now - ground.since > 0.06 and not s.has.meteor then
           turn(a, s.dx, s.dy, math.rad(NOVA_GROUND * n) * (s.dx < 0 and -1 or 1))
         else turn(a, s.dx, s.dy, math.rad(NOVA_ANGLE * n)) end
       elseif v.trait == "triple" then
@@ -699,7 +707,7 @@ local function spread_volley(now)
       elseif v.trait == "gemini" and length > 0 then
         local gap, nx, ny = GEMINI_GAP * (2 * n - 1), -s.dy / length, s.dx / length
         s.x, s.y = readFloat(a + 0x50) + gap * nx, readFloat(a + 0x54) + gap * ny
-        writeFloat(a + 0x50, s.x); writeFloat(a + 0x54, s.y)
+        poke(a, 0x50, s.x); poke(a, 0x54, s.y)
       end
       if v.trait ~= "gemini" then s.dx, s.dy = readFloat(a + 0x1420), readFloat(a + 0x1424) end    -- Wave swings around it
     end
@@ -730,11 +738,14 @@ local function trait_tick()
   local now, first = os.clock(), shots_time == nil
   local seconds    = first and 0 or math.min(now - shots_time, 0.1)
   local live, enemies = {}, nil
+  object_vtable = {}
   local function near_enemies() enemies = enemies or living_enemies(); return enemies end
   for _, a in ipairs(objects(LIST_SHOTS)) do
+    object_vtable[a] = readQword(a)
     local slot = shot_slot[class_name(a) or ""]
     local life = slot and readFloat(a + 0x1404)
-    if life then
+    if life and not alive(a) then live[a] = shots[a]       -- not ready yet, or dying: only remember it
+    elseif life then
       local s = shots[a]
       if not s or life > s.life then                    -- new shot (the game uses addresses again)
         s = { has = not first and trait and slot == weapon and trait.has or {}, slot = slot }
@@ -751,19 +762,19 @@ local function trait_tick()
             if d < best then best, tx, ty = d, e.x, e.y end
           end
           s.x, s.y = tx, ty + METEOR_UP
-          writeFloat(a + 0x50, s.x); writeFloat(a + 0x54, s.y)
+          poke(a, 0x50, s.x); poke(a, 0x54, s.y)
           s.dx, s.dy = 0, -math.sqrt(s.dx ^ 2 + s.dy ^ 2)
           turn(a, s.dx, s.dy, 0)
         end
       end
       s.life  = life
       live[a] = s
-      if s.speed and s.speed > 0 then writeFloat(a + 0x1430, s.speed) end   -- 0: the game speeds it up itself
+      if s.speed and s.speed > 0 then poke(a, 0x1430, s.speed) end   -- 0: the game speeds it up itself
       if s.has.giant then grow_hit_area(a, s, GIANT_SIZE) end
       if s.has.heavy or s.has.knockback then hit_has, hit_until = s.has, now + 0.1 end
       if s.has.grow then
         local times = math.min(1 + GROW_SPEED * (now - s.born), GROW_MAX)
-        for i = 0, 2 do writeFloat(a + 0x70 + 4 * i, s.size[i] * times) end
+        for i = 0, 2 do poke(a, 0x70 + 4 * i, s.size[i] * times) end
         grow_hit_area(a, s, times)
       end
       if s.has.wave and not MOVE_SWING[slot] then
@@ -777,20 +788,20 @@ local function trait_tick()
       end
       if s.steer_until and now < s.steer_until then steer(a, near_enemies(), seconds) end
       if s.full and s.full > 0 then
-        writeFloat(a + 0x1430, s.full * rocket_speed(now - s.born))
+        poke(a, 0x1430, s.full * rocket_speed(now - s.born))
       elseif s.has.mine and now - s.born > MINE_AFTER then
         if slot == 1 then
-          if readFloat(a + 0x1430) > 0 then writeFloat(a + 0x1430, MINE_BLOCK) end
+          if readFloat(a + 0x1430) > 0 then poke(a, 0x1430, MINE_BLOCK) end
         elseif MOVE_SPEED[slot] then s.way = MINE_SPEED
         else
           s.slow = s.slow or readFloat(a + 0x1430) * MINE_SPEED
-          if s.slow > 0 then writeFloat(a + 0x1430, s.slow) end
+          if s.slow > 0 then poke(a, 0x1430, s.slow) end
         end
       end
       local x, y = readFloat(a + 0x50), readFloat(a + 0x54)
       if s.way or s.has.rocket and MOVE_SPEED[slot] or s.has.wave and MOVE_SWING[slot] then
         local nx, ny = move_shot(s, x, y, now)
-        if nx ~= x or ny ~= y then writeFloat(a + 0x50, nx); writeFloat(a + 0x54, ny) end
+        if nx ~= x or ny ~= y then poke(a, 0x50, nx); poke(a, 0x54, ny) end
         x, y = nx, ny
       end
       s.x, s.y = x, y
@@ -800,7 +811,7 @@ local function trait_tick()
   watch_ground(now)
   spread_volley(now)
   for a, s in pairs(shots) do
-    if new_nova and s.slot == 0 and next(s.has) then turn_picture(a, s) end
+    if s.slot == 0 and next(s.has) then turn_picture(a, s) end
   end
   hit_tick(now)
   rapid_tick()

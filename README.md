@@ -58,7 +58,7 @@ Some weapons can roll a trait that changes their shots. The trait is shown on th
 | Mine | Slows down and drifts | x | x | x | | | x | | | |
 | Meteor | Falls from the sky onto the nearest enemy | x | | x | x | | x | | | |
 | Gemini | Two shots side by side (charged Buster shots stay single) | x | | x | x | | x | x | | |
-| Nova | Six shots in all directions (charged Buster shots stay single) | x | | x | x | | | x | | |
+| Nova | Six shots: a fan over the upper half on the ground, all around in the air (charged Buster shots stay single) | x | | x | x | | | x | | |
 
 About 30% of all rolls have no trait. About 5% are **Legendary**: two traits at once, for example Nova + Wave. The overlay
 shows them with a gold star.
