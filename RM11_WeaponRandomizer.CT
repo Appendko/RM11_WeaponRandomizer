@@ -278,49 +278,24 @@ local weapon_names = {
 
 -- Weapon traits: a random extra that changes the shots of the weapon and is seen on them.
 -- "slots" lists only the weapons on which the trait was seen to work (doc/traits_research.md).
--- "try" lists weapons where it is written but not yet seen in the game; new_traits = true turns those on for a test.
-local new_traits = false
 local no_trait_percent = 30          -- on weapons that can have a trait
 local traits = {
-  { id = "giant", name = "Giant", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true },
-    try = { [7] = true, [8] = true } },
-  { id = "wild", name = "Wild", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true },
-    try = { [4] = true, [6] = true } },
-  { id = "swift", name = "Swift", slots = { [0] = true, [3] = true, [4] = true, [5] = true },
-    try = { [1] = true, [2] = true, [6] = true } },
-  { id = "homing", name = "Homing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true },
-    try = { [4] = true } },
+  { id = "giant", name = "Giant", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "wild", name = "Wild", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "swift", name = "Swift", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
+  { id = "homing", name = "Homing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
   { id = "heavy", name = "Heavy", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rapid", name = "Rapid", slots = { [0] = true, [1] = true, [3] = true, [5] = true, [6] = true },
-    try = { [2] = true, [8] = true } },
-  { id = "wave", name = "Wave", slots = { [0] = true, [2] = true, [3] = true, [5] = true },
-    try = { [1] = true, [4] = true, [6] = true } },
-  { id = "boomerang", name = "Boomerang", slots = { [0] = true, [2] = true, [5] = true },
-    try = { [1] = true, [3] = true, [4] = true, [6] = true } },
-  { id = "grow", name = "Growing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true },
-    try = { [7] = true, [8] = true } },
-  { id = "triple", name = "Triple", slots = { [0] = true, [2] = true, [3] = true, [6] = true },
-    try = { [1] = true, [4] = true, [5] = true } },
-  { id = "drain", name = "Drain", slots = {},
-    try = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "poison", name = "Poison", slots = {},
-    try = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "freeze", name = "Freeze", slots = {},
-    try = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "knockback", name = "Knockback", slots = {},
-    try = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "orbit", name = "Orbit", slots = {},
-    try = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "rocket", name = "Rocket", slots = {},
-    try = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "mine", name = "Mine", slots = {},
-    try = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "meteor", name = "Meteor", slots = {},
-    try = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "gemini", name = "Gemini", slots = {},
-    try = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "nova", name = "Nova", slots = {},
-    try = { [0] = true, [2] = true, [3] = true, [6] = true } },
+  { id = "rapid", name = "Rapid", slots = { [0] = true, [1] = true, [3] = true, [5] = true, [6] = true, [8] = true } },
+  { id = "wave", name = "Wave", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "boomerang", name = "Boomerang", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
+  { id = "grow", name = "Growing", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "triple", name = "Triple", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "knockback", name = "Knockback", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
+  { id = "rocket", name = "Rocket", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true } },
+  { id = "mine", name = "Mine", slots = { [0] = true, [1] = true, [2] = true, [5] = true } },
+  { id = "meteor", name = "Meteor", slots = { [0] = true, [2] = true, [3] = true, [5] = true } },
+  { id = "gemini", name = "Gemini", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "nova", name = "Nova", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
 }
 local GIANT_SIZE   = 2.0
 local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
@@ -332,23 +307,18 @@ local HOMING_RANGE = 2000            -- game units
 local WAVE_ANGLE, WAVE_SPEED = 60, 2 -- degrees; swings per second
 local BACK_AFTER, BACK_TURN  = 0.35, 900             -- Boomerang: seconds; degrees per second
 local GROW_SPEED, GROW_MAX   = 2.5, 3                -- times its size per second; largest size
-local TRIPLE_ANGLE = { [0] = 12, 25, 12, 12, 0, 15, 12 }    -- degrees, per weapon slot
-local TRIPLE_GAP   = { [4] = 120 }                          -- sparks can not be turned: game units between them
+local TRIPLE_ANGLE = { [0] = 12, [2] = 12, [3] = 12, [5] = 15, [6] = 12 }   -- degrees, per weapon slot
 local GEMINI_GAP   = 45                                     -- game units up and down
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
-local DRAIN_HP, DRAIN_WAIT   = 2, 0.2                -- 2 = one bar; seconds before the next drain
-local POISON_WAIT, POISON_TIMES = 0.5, 6
-local FREEZE_TIME  = 1.5
-local PUSH_WAY, PUSH_TIME    = 150, 0.15             -- game units; seconds
-local ORBIT_RADIUS = 300
+local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
 local ROCKET_FROM, ROCKET_TO, ROCKET_TIME = 0.25, 2.5, 0.6
-local MINE_AFTER   = 0.3
+local MINE_AFTER, MINE_SPEED = 0.3, 0.12             -- seconds; times its speed after that
+local MINE_BLOCK   = 6                               -- blocks get faster by themselves: a fixed speed
 local METEOR_UP, METEOR_AHEAD = 450, 500
-local SWING        = 100                             -- Wave on weapons that are moved: game units up and down
+local SWING        = 200                             -- Wave on weapons that are moved: game units to each side
 -- Weapons whose own speed or direction can not be written: the script changes how far they moved instead.
-local MOVE_SPEED   = { [1] = true, [2] = true, [6] = true }
-local MOVE_SWING   = { [1] = true, [4] = true, [6] = true }
-local MOVE_TURN    = { [4] = true }
+local MOVE_SPEED   = { [1] = true, [2] = true }
+local MOVE_SWING   = { [1] = true }
 local shot_slot = {                  -- class name of a shot -&gt; weapon slot
   uShellPlBuster = 0, uShellPlWe000 = 1, uShellPlWe003 = 5,
   uShellPlWe001 = 2, uShellPlWe001Buster = 2, uShellPlWe001Shot = 2,
@@ -650,9 +620,7 @@ local TRIPLE_SITES = {               -- where the call is, what it calls, its by
   { 0x270C4F, 0x26F4D0, { 0xE8, 0x7C, 0xE8, 0xFF, 0xFF } },   -- Acid Barrier: the shot
   { 0x270C8B, 0x270390, { 0xE8, 0x00, 0xF7, 0xFF, 0xFF } },   -- Blazing Torch
   { 0x270C95, 0x270740, { 0xE8, 0xA6, 0xFA, 0xFF, 0xFF } },   -- Chain Blast
-  { 0x270C3B, 0x26F0D0, { 0xE8, 0x90, 0xE4, 0xFF, 0xFF } },   -- Block Dropper (all blocks of one press)
   { 0x270C6D, 0x26FA00, { 0xE8, 0x8E, 0xED, 0xFF, 0xFF } },   -- Bounce Ball (all balls of one press)
-  { 0x270C77, 0x26FE80, { 0xE8, 0x04, 0xF2, 0xFF, 0xFF } },   -- Scramble Thunder
 }
 local TRIPLE_START = [[
 alloc(rm11_triple,1024,game.exe)
@@ -710,7 +678,7 @@ local function triple_remove()       -- the new code itself stays in memory: the
 end
 
 local function trait_possible(tr, slot)
-  return (tr.slots[slot] or new_traits and tr.try and tr.try[slot]) and (not EXTRA_SHOTS[tr.id] or triple_flag)
+  return tr.slots[slot] and (not EXTRA_SHOTS[tr.id] or triple_flag)
 end
 
 local function pick_trait(slot, dice)
@@ -769,14 +737,14 @@ local function start_shot(a, s, now)
     if MOVE_SPEED[s.slot] then s.way = SWIFT_SPEED else s.speed = readFloat(a + 0x1430) * SWIFT_SPEED end
   elseif s.trait == "rocket" and not MOVE_SPEED[s.slot] then
     s.full = readFloat(a + 0x1430)
-  elseif s.trait == "wild" and not MOVE_TURN[s.slot] then
+  elseif s.trait == "wild" then
     turn(a, s.dx, s.dy,
       math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1))
   elseif s.trait == "grow" then
     s.size = {}
     for i = 0, 2 do s.size[i] = readFloat(a + 0x70 + 4 * i) end
   elseif s.trait == "homing" then
-    if not MOVE_TURN[s.slot] then s.speed = readFloat(a + 0x1430) * HOMING_SPEED end
+    s.speed = readFloat(a + 0x1430) * HOMING_SPEED
     s.steer_until = now + HOMING_TIME
   end
 end
@@ -825,41 +793,22 @@ end
 
 -- Traits that act on a hit: an enemy lost HP while a shot with such a trait was around. The script's own HP changes
 -- never count as a hit. At least 1 HP stays, so the game itself handles every defeat.
-local HIT_TRAITS = { heavy = true, drain = true, poison = true, freeze = true, knockback = true }
-local hit_trait, hit_until, drain_after = nil, 0, 0
+local HIT_TRAITS = { heavy = true, knockback = true }
+local hit_trait, hit_until = nil, 0
 local enemy_hp = {}                  -- enemy -&gt; { name, hp }
-local effects  = {}                  -- enemy -&gt; { name, poison, freeze, push }; they go on after the next roll
+local effects  = {}                  -- enemy -&gt; { name, start, done, way }: Knockback, goes on after the next roll
 
 local function on_hit(e, name, hp, lost, now)          -- returns the new HP
   if hit_trait == "heavy" then return hp &gt; 1 and math.max(1, hp - lost) or hp end
-  if hit_trait == "drain" then
-    local q    = resolve_player_base()
-    local have = q and readInteger(q + 0x183C, true)
-    local most = q and readInteger(q + 0x1838, true)
-    if have and most and have &gt; 0 and have &lt; most and now &gt;= drain_after then
-      writeInteger(q + 0x183C, math.min(most, have + DRAIN_HP))
-      drain_after = now + DRAIN_WAIT
-    end
-    return hp
-  end
   if hp &lt; 1 then return hp end
-  local fx = effects[e]
-  if not fx or fx.name ~= name then fx = { name = name }; effects[e] = fx end
-  if hit_trait == "poison" then
-    fx.poison = { next = fx.poison and fx.poison.next or now + POISON_WAIT, left = POISON_TIMES }
-  elseif not name:match("^uEm[89]%d%d$") then          -- bosses are never moved or held
-    local x = readFloat(e + 0x50)
-    if hit_trait == "freeze" then
-      fx.freeze = { stop = now + FREEZE_TIME, x = x, y = readFloat(e + 0x54) }
-    elseif not fx.push then
-      local q = resolve_player_base()
-      fx.push = { left = PUSH_WAY, way = q and x &lt; readFloat(q + 0x50) and -1 or 1 }
-    end
+  if not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name) then     -- bosses are never moved
+    local q = resolve_player_base()
+    effects[e] = { name = name, start = now, done = 0, way = q and readFloat(e + 0x50) &lt; readFloat(q + 0x50) and -1 or 1 }
   end
   return hp
 end
 
-local function hit_tick(now, seconds)
+local function hit_tick(now)
   local seen, going = {}, {}
   if (trait and HIT_TRAITS[trait.id]) or now &lt; hit_until or next(effects) then
     for _, e in ipairs(objects(LIST_ENEMIES)) do
@@ -870,23 +819,11 @@ local function hit_tick(now, seconds)
         if old and old.name == name and hp &lt; old.hp and now &lt; hit_until then hp = on_hit(e, name, hp, old.hp - hp, now) end
         local fx = effects[e]
         if fx and fx.name == name and hp &gt; 0 then
-          if fx.poison and now &gt;= fx.poison.next then
-            hp = math.max(1, hp - 1)
-            fx.poison.next, fx.poison.left = fx.poison.next + POISON_WAIT, fx.poison.left - 1
-            if fx.poison.left &lt; 1 then fx.poison = nil end
-          end
-          if fx.push then
-            local step = math.min(fx.push.left, PUSH_WAY / PUSH_TIME * seconds)
-            writeFloat(e + 0x50, readFloat(e + 0x50) + step * fx.push.way)
-            fx.push.left = fx.push.left - step
-            if fx.push.left &lt;= 0 then fx.push = nil end
-          end
-          if fx.freeze then
-            if now &lt; fx.freeze.stop then
-              writeFloat(e + 0x50, fx.freeze.x); writeFloat(e + 0x54, fx.freeze.y)
-            else fx.freeze = nil end
-          end
-          if fx.poison or fx.push or fx.freeze then going[e] = fx end
+          local done = 1 - math.max(0, 1 - (now - fx.start) / PUSH_TIME) ^ 2       -- fast at first
+          writeFloat(e + 0x50, readFloat(e + 0x50) + (done - fx.done) * PUSH_WAY * fx.way)
+          writeFloat(e + 0x54, readFloat(e + 0x54) + (done - fx.done) * PUSH_UP)
+          fx.done = done
+          if done &lt; 1 then going[e] = fx end
         end
         if hp ~= before then writeInteger(e + 0x183C, hp) end
         seen[e] = { name = name, hp = hp }
@@ -952,13 +889,10 @@ local function spread_volley(now)
     if shots[a] == s and groups &gt; 1 then
       local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
       if v.trait == "nova" then turn(a, s.dx, s.dy, math.rad(60 * n))
-      elseif v.trait == "triple" and not TRIPLE_GAP[v.slot] then
+      elseif v.trait == "triple" then
         turn(a, s.dx, s.dy, math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n))
       elseif length &gt; 0 then
         local gap, nx, ny = GEMINI_GAP * (2 * n - 1), -s.dy / length, s.dx / length
-        if MOVE_TURN[v.slot] then                      -- sparks run along the ground: one behind the other
-          gap, nx, ny = -(TRIPLE_GAP[v.slot] or 0) * n, s.dx / length, s.dy / length
-        end
         s.x, s.y = readFloat(a + 0x50) + gap * nx, readFloat(a + 0x54) + gap * ny
         writeFloat(a + 0x50, s.x); writeFloat(a + 0x54, s.y)
       end
@@ -968,39 +902,12 @@ end
 
 local function rocket_speed(age) return ROCKET_FROM + (ROCKET_TO - ROCKET_FROM) * math.min(1, age / ROCKET_TIME) end
 
--- Weapons that can not be sped up or turned: take the way the game moved the shot since the last tick and change that.
-local function move_shot(s, x, y, now, enemies, seconds)
+-- Weapons whose speed or direction can not be written: take the way the game moved the shot since the last tick and change that.
+local function move_shot(s, x, y, now)
   local mx, my = x - s.x, y - s.y
   if math.abs(mx) + math.abs(my) &gt; 400 then return x, y end          -- the game put it somewhere else
   local times = s.way or 1
   if s.trait == "rocket" and MOVE_SPEED[s.slot] then times = rocket_speed(now - s.born) end
-  if MOVE_TURN[s.slot] then
-    local far = math.sqrt(mx * mx + my * my)
-    local goal, turn_speed
-    if s.steer_until and now &lt; s.steer_until then
-      local best = HOMING_RANGE
-      for _, e in ipairs(enemies()) do
-        local d = math.sqrt((e.x - s.x) ^ 2 + (e.y - s.y) ^ 2)
-        if d &lt; best then best, goal, turn_speed = d, e, HOMING_TURN end
-      end
-    elseif s.trait == "boomerang" and now - s.born &gt; BACK_AFTER then
-      local q = resolve_player_base()
-      if q then goal, turn_speed = { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 }, BACK_TURN end
-    elseif s.trait == "wild" then
-      s.angle = s.angle or math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1)
-    end
-    if goal then
-      s.angle = s.angle or 0
-      local now_at = math.atan(my, mx) + s.angle
-      local diff   = (math.atan(goal.y - s.y, goal.x - s.x) - now_at + math.pi) % (2 * math.pi) - math.pi
-      local most   = math.rad(turn_speed) * seconds
-      if far &gt; 0 then s.angle = s.angle + math.max(-most, math.min(most, diff)) end
-    end
-    if s.angle then
-      local c, n = math.cos(s.angle), math.sin(s.angle)
-      mx, my = mx * c - my * n, mx * n + my * c
-    end
-  end
   x, y = s.x + mx * times, s.y + my * times
   if s.trait == "wave" and MOVE_SWING[s.slot] then
     local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
@@ -1051,35 +958,28 @@ local function trait_tick()
         grow_hit_area(a, s, times)
       elseif s.trait == "wave" and not MOVE_SWING[slot] then
         turn(a, s.dx, s.dy, math.rad(WAVE_ANGLE) * math.cos((now - s.born) * WAVE_SPEED * 2 * math.pi))
-      elseif s.trait == "boomerang" and not MOVE_TURN[slot] and now - s.born &gt; BACK_AFTER and not s.back then
+      elseif s.trait == "boomerang" and now - s.born &gt; BACK_AFTER and not s.back then
         local q = resolve_player_base()
         if q then
           local home = { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 }   -- the height of the Buster
           s.back = steer(a, { home }, seconds, BACK_TURN, 1e6) &lt; 150                -- caught: flies on
         end
       end
-      if s.steer_until and now &lt; s.steer_until and not MOVE_TURN[slot] then steer(a, near_enemies(), seconds) end
-      if s.trait == "orbit" then
-        local q = resolve_player_base()
-        if q then
-          local cx, cy = readFloat(a + 0x50) - readFloat(q + 0x50), readFloat(a + 0x54) - readFloat(q + 0x54) - 110
-          local far = math.max(1, math.sqrt(cx * cx + cy * cy))
-          s.side = s.side or (s.dx &lt; 0 and -1 or 1)                  -- first up, then over the head
-          local pull  = math.max(-1, math.min(1, (ORBIT_RADIUS - far) / 100))
-          local ox, oy = -cy / far * s.side + cx / far * pull, cx / far * s.side + cy / far * pull
-          local size  = math.sqrt(s.dx ^ 2 + s.dy ^ 2) / math.sqrt(ox * ox + oy * oy)
-          turn(a, ox * size, oy * size, 0)
-        end
-      elseif s.full and s.full &gt; 0 then
+      if s.steer_until and now &lt; s.steer_until then steer(a, near_enemies(), seconds) end
+      if s.full and s.full &gt; 0 then
         writeFloat(a + 0x1430, s.full * rocket_speed(now - s.born))
       elseif s.trait == "mine" and now - s.born &gt; MINE_AFTER then
-        s.held = s.held or { readFloat(a + 0x50), readFloat(a + 0x54) }
-        writeFloat(a + 0x50, s.held[1]); writeFloat(a + 0x54, s.held[2])
+        if slot == 1 then
+          if readFloat(a + 0x1430) &gt; 0 then writeFloat(a + 0x1430, MINE_BLOCK) end
+        elseif MOVE_SPEED[slot] then s.way = MINE_SPEED
+        else
+          s.slow = s.slow or readFloat(a + 0x1430) * MINE_SPEED
+          if s.slow &gt; 0 then writeFloat(a + 0x1430, s.slow) end
+        end
       end
       local x, y = readFloat(a + 0x50), readFloat(a + 0x54)
-      if s.way or s.trait == "rocket" and MOVE_SPEED[slot] or s.trait == "wave" and MOVE_SWING[slot] or
-         s.trait and MOVE_TURN[slot] then
-        local nx, ny = move_shot(s, x, y, now, near_enemies, seconds)
+      if s.way or s.trait == "rocket" and MOVE_SPEED[slot] or s.trait == "wave" and MOVE_SWING[slot] then
+        local nx, ny = move_shot(s, x, y, now)
         if nx ~= x or ny ~= y then writeFloat(a + 0x50, nx); writeFloat(a + 0x54, ny) end
         x, y = nx, ny
       end
@@ -1088,7 +988,7 @@ local function trait_tick()
   end
   shots, shots_time = live, now
   spread_volley(now)
-  hit_tick(now, seconds)
+  hit_tick(now)
   rapid_tick()
   if triple_flag then writeInteger(triple_flag, trait and EXTRA_SHOTS[trait.id] or 0) end
 end
@@ -1145,7 +1045,7 @@ status_entry.OnActivate = function(memrec, before)
   roll_count = 0
   seed_entry.Description = '"' .. SEED_HELP .. ' | now: ' .. seed .. '"'
   shots, shots_time, volley = {}, nil, nil
-  enemy_hp, effects, hit_until, drain_after = {}, {}, 0, 0
+  enemy_hp, effects, hit_until = {}, {}, 0
   triple_install()
   timer_setEnabled(gauge_timer, true)
   timer_setEnabled(trait_timer, true)

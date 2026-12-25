@@ -105,37 +105,41 @@ Which trait works on which weapon: table in the README. No Lua errors; limits an
 
 Not tested: a real boss, long play, leaving a stage while Rapid is on (only offline).
 
-## Fourth round, 2026-12-25: written, only tested offline
-Off in the table (`new_traits = false` in `lua/rm11.lua`; the `try` lists). Nothing below was seen in the game yet.
+## Fourth round, 2026-12-25 (Cheat Engine 7.7, seen in the game)
+Which trait is on which weapon: table in the README. No Lua errors, no weapon jammed, code and limits back to normal.
 
-**New traits**
-| Trait | Effect | To try on |
+**New:** Rocket, Mine, Meteor, Gemini, Nova, Knockback.
+- **Knockback:** the enemy is moved 1200 units away and 350 up in 0.45 s, fast at first. Measured on all nine weapons.
+  Bosses are never moved (offline test only).
+- **Meteor:** the shot is placed 450 above the nearest enemy and flies down; without an enemy 500 ahead. Hit with Buster,
+  Acid, Bounce; the Chain bomb drops onto the enemy and sticks.
+- **Mine:** 0.12 times its speed after 0.3 s. Blocks speed up by themselves, so they get a fixed speed of 6.
+- **Extra shots:** `rm11_triple_on` is the number of extra calls (Gemini 1, Triple 2, Nova 5). All weapons fire through one
+  switch at `270C36`; the player's shot list (`BCC90`) grows by itself. Up to 83 shots at once were fine.
+- **Speed not writable (Block Dropper, Acid shot):** the script changes how far the shot moved since the last tick.
+
+**Not used, and why**
+| Trait | Weapon | Reason |
 |---|---|---|
-| Drain | A hit gives Mega Man 2 HP (one bar), at most every 0.2 s | all nine |
-| Poison | 1 HP every 0.5 s, six times | all nine |
-| Freeze | The enemy is held for 1.5 s; not bosses | all nine |
-| Knockback | The enemy is pushed 150 units away; not bosses | all nine |
-| Orbit | Circles around Mega Man | Buster, Acid, Chain, Bounce, Torch |
-| Rocket | Starts slow, gets 2.5 times as fast | Buster, Acid, Chain, Thunder, Bounce, Torch |
-| Mine | Stops after 0.3 s and hangs in the air | Buster, Block, Acid, Chain, Bounce, Torch |
-| Meteor | Falls from above the nearest enemy | Buster, Acid, Chain, Bounce, Torch |
-| Gemini | Two shots side by side | all but Pile Driver, Tundra Storm |
-| Nova | Six shots in all directions | Buster, Acid, Chain, Torch |
+| Drain, Poison | all | not wanted for now / nothing on the screen shows it |
+| Freeze | all | works (1.5 s), but the enemy just looks normal |
+| Orbit | all | Acid Barrier already does this |
+| Everything about path, speed, size | Pile Driver, Tundra Storm | they move with Mega Man; the picture ignores size and direction (seen twice) |
+| Triple, Gemini, Nova | Pile Driver, Tundra Storm | all would sit on the same spot (from the code, not tried) |
+| Triple | Block Dropper | works as three rows, but looks like the Power Gear version |
+| Gemini | Block Dropper | the second set hides behind the first |
+| Nova | Block Dropper, Bounce Ball | not tried: too many objects (24 blocks, 18 balls) |
+| Triple, Gemini | Scramble Thunder | one bright blur, sparks jam against each other |
+| Wild, Wave, Homing, Boomerang | Scramble Thunder | sparks die when turned; when moved they lose the ground and stop, Homing missed |
+| Swift, Wild, Wave, Rocket, Mine, Boomerang | Blazing Torch | only the short first swing changes, not the fire dive |
+| Meteor | Blazing Torch | the fire dives at a slant and misses |
+| Boomerang | Chain Blast | too slow, sinks and sticks to the floor |
+| Mine | Chain Blast | the bomb is already that slow |
+| Mine, Nova, Meteor | Scramble Thunder | not tried: sparks need the ground |
+| Rocket, Meteor | Block Dropper | blocks already speed up and fall from above |
+| Rapid | Acid Barrier, Scramble Thunder, Pile Driver | no extra shots (measured) |
 
-**Existing traits on more weapons**
-| Trait | To try on | Left out, and why |
-|---|---|---|
-| Giant, Growing | Pile, Tundra (size written on every tick, hit area too) | |
-| Wild | Thunder, Torch | Pile, Tundra: they move with Mega Man, direction has no effect (seen) |
-| Swift | Block, Acid, Torch | Pile, Tundra: same reason |
-| Homing | Thunder | Pile, Tundra: same reason |
-| Wave | Block, Thunder, Torch | Pile, Tundra: same reason |
-| Boomerang | Block, Chain, Thunder, Torch | Pile, Tundra: same reason |
-| Triple | Block, Thunder, Bounce | Pile, Tundra: three would sit on the same spot (from the code, not tried) |
-| Rapid | Acid, Tundra | Thunder, Pile: no extra shots (measured) |
+Not tested: a real boss, long play, leaving a stage with Rapid on.
 
-- Where speed or direction can not be written, the script changes how far the shot moved since the last tick
-  (`move_shot`: Block Dropper, Acid shot, Torch, Scramble Thunder).
-- All eight weapons fire through one switch at `270C36`, each with its own call. The player's shot list (`BCC90`) grows by
-  itself, so extra shots can not run over its end (code).
-- `rm11_triple_on` is now a count of extra calls: Gemini 1, Triple 2, Nova 5.
+IHX_Rnd traits (compared 2026-12-25): Heavy, Rapid, Giant's exist here in some form. Light, Wasted, Fairy's, Legendary
+change damage, energy per shot and fire rate. Energy per shot was not looked for in this game yet.

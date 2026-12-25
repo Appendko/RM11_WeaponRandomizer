@@ -44,15 +44,21 @@ Some weapons can roll a trait that changes their shots. The trait is shown on th
 | Trait | Effect | Buster | Block | Acid | Chain | Thunder | Bounce | Torch | Pile | Tundra |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | Giant | Twice as big, hits a bigger area | x | x | x | x | x | x | x | | |
-| Growing | Gets bigger as it flies, up to 3 times | x | x | x | x | x | x | x | | |
 | Wild | Each shot flies off at its own angle | x | x | x | x | | x | | | |
-| Swift | 1.6 times as fast | x | | | x | x | x | | | |
+| Swift | 1.6 times as fast | x | x | x | x | x | x | | | |
 | Homing | Turns toward the nearest enemy | x | x | x | x | | x | x | | |
-| Wave | Swings up and down | x | | x | x | | x | | | |
-| Boomerang | Comes back | x | | x | | | x | | | |
-| Triple | Three shots in a fan (Buster: small shots only) | x | | x | x | | | x | | |
-| Rapid | No wait between shots, twice as many at once | x | x | | x | | x | x | | |
 | Heavy | Hits take double HP; the last hit has to be a normal one | x | x | x | x | x | x | x | x | x |
+| Rapid | No wait between shots, twice as many at once | x | x | | x | | x | x | | x |
+| Wave | Swings up and down | x | x | x | x | | x | | | |
+| Boomerang | Comes back | x | x | x | | | x | | | |
+| Growing | Gets bigger as it flies, up to 3 times | x | x | x | x | x | x | x | | |
+| Triple | Three shots in a fan (Buster: small shots only) | x | | x | x | | x | x | | |
+| Knockback | Throws enemies up and away, not bosses | x | x | x | x | x | x | x | x | x |
+| Rocket | Starts slow, ends 2.5 times as fast | x | | x | x | x | x | | | |
+| Mine | Slows down and drifts | x | x | x | | | x | | | |
+| Meteor | Falls from the sky onto the nearest enemy | x | | x | x | | x | | | |
+| Gemini | Two shots side by side (charged Buster shots stay single) | x | | x | x | | x | x | | |
+| Nova | Six shots in all directions (charged Buster shots stay single) | x | | x | x | | | x | | |
 
 About 30% of all rolls have no trait. On Acid Barrier the traits work on the shot, not on the barrier.
 

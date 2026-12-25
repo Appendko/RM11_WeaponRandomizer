@@ -37,7 +37,7 @@ function writeBytes(a, ...) for i, v in ipairs({ ... }) do mem[a + i - 1] = v en
 function getAddress() return GAME end
 local CAVE, assembled = 0x72000000, 0
 local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF",
-  [0x270C3B] = "E890E4FFFF", [0x270C6D] = "E88EEDFFFF", [0x270C77] = "E804F2FFFF" }
+  [0x270C6D] = "E88EEDFFFF" }
 local function calls_original()
   for a, s in pairs(CALLS) do for i = 0, 4 do if mem[GAME + a + i] ~= tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) then return false end end end
   return true
@@ -131,9 +131,8 @@ local function shot(a, name, dx, dy, speed)
   wr(a + 0x1404, "<f", 300); wr(a + 0x1420, "<f", dx or 1); wr(a + 0x1424, "<f", dy or 0); wr(a + 0x1430, "<f", speed or 44.8)
   return a
 end
-local function load_script(new)                      -- new: with the traits that are still off in the table
+local function load_script()
   local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local code = f:read("a"); f:close()
-  if new then code = code:gsub("local new_traits = false", "local new_traits = true") end
   assert(load(code, "@lua/rm11.lua"))()
 end
 local function new_game()
@@ -146,8 +145,7 @@ local function new_game()
   list(9, { object(0x20000000, "uPlayer") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
   load_script()
 end
-local function start(seed, new)
-  if new then timers, records = {}, {}; load_script(true) end
+local function start(seed)
   if seed then typed = tostring(seed); getAddressList().getMemoryRecordByID(48).Active = true end
   records[21].Active = true
 end
@@ -230,8 +228,9 @@ test("a cancelled or bad seed is ignored", function()
 end)
 test("traits only appear on weapons where they work; about 30% of those rolls have none", function()
   start(5); local with, without, seen, last = 0, 0, {}, nil
-  local ok = { giant = "0123456", wild = "01235", swift = "0345", homing = "012356", heavy = "012345678", rapid = "01356",
-    wave = "0235", boomerang = "025", grow = "0123456", triple = "0236" }
+  local ok = { giant = "0123456", wild = "01235", swift = "012345", homing = "012356", heavy = "012345678", rapid = "013568",
+    wave = "01235", boomerang = "0125", grow = "0123456", triple = "02356", knockback = "012345678", rocket = "02345", mine = "0125",
+    meteor = "0235", gemini = "02356", nova = "0236" }
   for _ = 1, 9000 do
     run(5, 0.5); local s = state(); local id = records[21].Description
     if s.trait ~= "" then
@@ -440,7 +439,7 @@ test("Grow makes a shot bigger while it flies, up to 3 times", function()
   run(2); near(readFloat(S1 + 0x70), 3); near(readFloat(S1 + 0x1690), 60, 0.5)
 end)
 
--- ---- traits of the fourth round: off in the table (new_traits = false) until seen in the game ----
+-- ---- traits of the fourth round: ----------------------------------------
 local function moving(a, vx, vy)                     -- the game moves the shot itself, whatever its speed field says
   frame = function() script_running = false
     writeFloat(a + 0x50, readFloat(a + 0x50) + vx); writeFloat(a + 0x54, readFloat(a + 0x54) + vy) end
@@ -448,93 +447,60 @@ end
 local function pos(a) return readFloat(a + 0x50), readFloat(a + 0x54) end
 local function hp(a) return readInteger(a + 0x183C, true) end
 local function hit(tr, slot, e, class, damage)       -- one hit of a weapon with this trait
-  start(5, true); until_roll(tr, slot); list(11, { e }); list(13, { shot(S1, class) }); run(0.1)
+  start(5); until_roll(tr, slot); list(11, { e }); list(13, { shot(S1, class) }); run(0.1)
   wr(e + 0x183C, "<i4", hp(e) - damage); run(0.03)
 end
-test("traits and weapons not yet seen in the game are never rolled in the table", function()
-  start(5)
-  for _ = 1, 3000 do
-    run(5, 0.5); local s = state()
-    assert(not ("drain poison freeze knockback orbit rocket mine meteor gemini nova"):find(s.trait == "" and "-" or s.trait, 1, true), s.trait)
-    assert(not (s.trait == "triple" and s.slot == 5))
-  end
-end)
-test("Drain gives Mega Man HP for a hit, not above his maximum, not when he is dead", function()
-  wr(PLAYER + 0x1838, "<i4", 56); wr(PLAYER + 0x183C, "<i4", 20)
-  hit("drain", 7, enemy(E1, "uEm001", 0, 0, 40), "uShellPlWe002", 4); assert(hp(PLAYER) == 22, hp(PLAYER)); assert(hp(E1) == 36)
-  run(0.5); assert(hp(PLAYER) == 22)
-  wr(PLAYER + 0x183C, "<i4", 55); wr(E1 + 0x183C, "<i4", 30); run(0.03); assert(hp(PLAYER) == 56)
-  run(0.5); wr(PLAYER + 0x183C, "<i4", 0); wr(E1 + 0x183C, "<i4", 20); run(0.03); assert(hp(PLAYER) == 0)
-end)
-test("Poison takes 1 HP six times after a hit, and leaves the last point", function()
-  hit("poison", 8, enemy(E1, "uEm001", 0, 0, 40), "uShellPlWe005", 4); list(13, {}); assert(hp(E1) == 36)
-  run(0.6); assert(hp(E1) == 35, hp(E1)); run(5); assert(hp(E1) == 30, hp(E1))
-  until_roll("poison", 8); list(13, { shot(S2, "uShellPlWe005") }); run(0.05); wr(E1 + 0x183C, "<i4", 3); run(0.05); list(13, {}); run(5); assert(hp(E1) == 1, hp(E1))
-end)
-test("Poison goes on after the next roll, but not on a new enemy at the same address", function()
-  hit("poison", 0, enemy(E1, "uEm001", 0, 0, 40), "uShellPlBuster", 4); list(13, {}); run(0.6); assert(hp(E1) == 35)
-  list(11, {}); run(0.05); list(11, { enemy(E1, "uEm002", 0, 0, 9) }); run(3); assert(hp(E1) == 9, hp(E1))
-end)
-test("Freeze holds an enemy for a moment, but never a boss", function()
-  hit("freeze", 8, enemy(E1, "uEm001", 500, 50, 40), "uShellPlWe005", 4); list(13, {}); moving(E1, 5, 0); local x = pos(E1)
-  run(1); near((pos(E1)), x, 6); run(1.5); assert(pos(E1) > x + 100)
-  hit("freeze", 8, enemy(E2, "uEm800", 500, 50, 40), "uShellPlWe005", 4); moving(E2, 5, 0); x = pos(E2); run(1); assert(pos(E2) > x + 200)
-end)
-test("Knockback pushes an enemy away from Mega Man, but never a boss", function()
-  hit("knockback", 7, enemy(E1, "uEm001", -500, 50, 40), "uShellPlWe002", 4); run(1); near((pos(E1)), -650, 20)
+test("Knockback throws an enemy up and away from Mega Man, fast at first, but never a boss", function()
+  hit("knockback", 7, enemy(E1, "uEm001", -500, 50, 40), "uShellPlWe002", 4); run(0.12); local x, y = pos(E1); assert(x < -900 and y > 100, x)
+  run(1); x, y = pos(E1); near(x, -1700, 5); near(y, 400, 5); assert(hp(E1) == 36)
   hit("knockback", 7, enemy(E2, "uEm900", 500, 50, 40), "uShellPlWe002", 4); run(1); near((pos(E2)), 500, 0.1)
 end)
 test("Gemini fires two shots side by side", function()
-  start(5, true); until_roll("gemini", 0); run(0.02); assert(readInteger(CAVE) == 1)
+  start(5); until_roll("gemini", 0); run(0.02); assert(readInteger(CAVE) == 1)
   list(13, { shot(S1, "uShellPlBuster"), shot(S2, "uShellPlBuster") }); run(0.05)
   local _, a = pos(S1); local _, b = pos(S2); near(math.abs(a - b), 90, 1); near((a + b) / 2, 100, 1)
 end)
 test("Nova fires six shots in all directions", function()
-  start(5, true); until_roll("nova", 3); run(0.02); assert(readInteger(CAVE) == 5); local l, a = {}, {}
+  start(5); until_roll("nova", 3); run(0.02); assert(readInteger(CAVE) == 5); local l, a = {}, {}
   for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe007") end; list(13, l); run(0.05)
   for i = 1, 6 do a[i] = angle(l[i]) % 360 end; table.sort(a); for i = 1, 6 do near(a[i], (i - 1) * 60, 1) end
 end)
 test("Triple on Bounce Ball fans out whole groups of balls", function()
-  start(5, true); until_roll("triple", 5); run(0.02); assert(readInteger(CAVE) == 2); local l, n = {}, {}
+  start(5); until_roll("triple", 5); run(0.02); assert(readInteger(CAVE) == 2); local l, n = {}, {}
   for i = 1, 9 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe003") end; list(13, l); run(0.05)
   for i = 1, 9 do local d = math.floor(angle(l[i]) + 0.5); n[d] = (n[d] or 0) + 1 end
   local kinds = 0; for _, c in pairs(n) do kinds = kinds + 1; assert(c == 3) end; assert(kinds == 3)
 end)
 test("Swift works on Block Dropper, whose speed can not be written", function()
-  start(5, true); until_roll("swift", 1); list(13, { shot(S1, "uShellPlWe000", 0, -1, 0) }); run(0.03)
+  start(5); until_roll("swift", 1); list(13, { shot(S1, "uShellPlWe000", 0, -1, 0) }); run(0.03)
   moving(S1, 0, -10); local _, y = pos(S1); run(0.5); local _, z = pos(S1); near((y - z) / (30 * 10), 1.6, 0.12); near(readFloat(S1 + 0x1430), 0)
 end)
-test("Homing carries a Scramble Thunder spark to the enemy without turning it", function()
-  start(5, true); until_roll("homing", 4); list(11, { enemy(E1, "uEm001", 700, 700, 5) })
-  list(13, { shot(S1, "uShellPlWe004_01") }); run(0.03); moving(S1, 15, 0); local best = 1e9
-  for _ = 1, 60 do run(1 / 60); local x, y = pos(S1); best = math.min(best, math.sqrt((x - 700) ^ 2 + (y - 700) ^ 2)) end
-  assert(best < 120, best); near(angle(S1), 0)
-end)
-test("Wave swings a Blazing Torch by moving it", function()
-  start(5, true); until_roll("wave", 6); list(13, { shot(S1, "uShellPlWe006") }); run(0.03); moving(S1, 10, 0); local lo, hi = 1e9, -1e9
-  for _ = 1, 60 do run(1 / 60); local _, y = pos(S1); lo, hi = math.min(lo, y), math.max(hi, y) end; assert(hi - lo > 150 and hi - lo < 500, hi - lo)
-end)
-test("Orbit circles around Mega Man", function()
-  start(5, true); until_roll("orbit", 0); list(13, { shot(S1, "uShellPlBuster", 1, 0, 30) })
-  frame = function() for i = 0, 1 do writeFloat(S1 + 0x50 + 4 * i, readFloat(S1 + 0x50 + 4 * i) + readFloat(S1 + 0x1420 + 4 * i) * 30) end end
-  run(1); local left, right = false, false
-  for _ = 1, 90 do run(1 / 60); local x, y = pos(S1); near(math.sqrt(x ^ 2 + (y - 110) ^ 2), 300, 80); left, right = left or x < -150, right or x > 150 end
-  assert(left and right)
+test("Wave swings Block Dropper blocks sideways", function()
+  start(5); until_roll("wave", 1); list(13, { shot(S1, "uShellPlWe000", 0, -1, 0) }); run(0.03); moving(S1, 0, -10); local lo, hi = 1e9, -1e9
+  for _ = 1, 60 do run(1 / 60); local x = pos(S1); lo, hi = math.min(lo, x), math.max(hi, x) end; near(hi - lo, 400, 30)
 end)
 test("Rocket starts slow and gets fast", function()
-  start(5, true); until_roll("rocket", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.05); assert(readFloat(S1 + 0x1430) < 44.8 * 0.5)
+  start(5); until_roll("rocket", 0); list(13, { shot(S1, "uShellPlBuster") }); run(0.05); assert(readFloat(S1 + 0x1430) < 44.8 * 0.5)
   run(1); near(readFloat(S1 + 0x1430), 44.8 * 2.5, 0.5)
 end)
-test("Mine flies a short way and then hangs in the air", function()
-  start(5, true); until_roll("mine", 0); list(13, { shot(S1, "uShellPlBuster") }); moving(S1, 20, 0); run(0.2); assert(pos(S1) > 250)
-  run(0.3); local x = pos(S1); run(1); near((pos(S1)), x, 21)
+test("Mine flies a short way and then drifts slowly", function()
+  for _, w in ipairs({ { 0, "uShellPlBuster" }, { 2, "uShellPlWe001Buster" } }) do
+    start(5); until_roll("mine", w[1]); list(13, { shot(S1, w[2], 1, 0, 20) })
+    frame = function() local v = w[1] == 0 and readFloat(S1 + 0x1430) or 20; writeFloat(S1 + 0x50, readFloat(S1 + 0x50) + v) end
+    run(0.25); assert(pos(S1) > 300); run(0.2); local x = pos(S1); run(1); near(pos(S1) - x, 60 * 20 * 0.12, 30); frame = nil; list(13, {}); run(0.1)
+    for _, site in ipairs({ 0x270C3B }) do for a, t in pairs(CALLS) do for i = 0, 4 do mem[GAME + a + i] = tonumber(t:sub(2 * i + 1, 2 * i + 2), 16) end end end
+  end
+end)
+test("Mine sets a steady low speed on Block Dropper, but only once the block moves", function()
+  start(5); until_roll("mine", 1); list(13, { shot(S1, "uShellPlWe000", 0, -1, 0) }); run(0.5); near(readFloat(S1 + 0x1430), 0)
+  wr(S1 + 0x1430, "<f", 40); run(0.05); near(readFloat(S1 + 0x1430), 6)
 end)
 test("Meteor falls from above the nearest enemy", function()
-  start(5, true); until_roll("meteor", 0); list(11, { enemy(E1, "uEm001", 800, 60, 5), enemy(E2, "uEm002", 1500, 60, 5) })
+  start(5); until_roll("meteor", 0); list(11, { enemy(E1, "uEm001", 800, 60, 5), enemy(E2, "uEm002", 1500, 60, 5) })
   list(13, { shot(S1, "uShellPlBuster") }); run(0.05); local x, y = pos(S1); near(x, 800, 1); assert(y > 400); near(angle(S1), -90)
 end)
 test("Meteor without an enemy falls a bit ahead", function()
-  start(5, true); until_roll("meteor", 0); list(13, { shot(S1, "uShellPlBuster", -1, 0) }); run(0.05); near((pos(S1)), -400, 1); near(angle(S1), -90)
+  start(5); until_roll("meteor", 0); list(13, { shot(S1, "uShellPlBuster", -1, 0) }); run(0.05); near((pos(S1)), -400, 1); near(angle(S1), -90)
 end)
 
 for _, t in ipairs(tests) do
