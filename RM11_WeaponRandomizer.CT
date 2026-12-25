@@ -316,9 +316,11 @@ local GEMINI_GAP   = 45                                     -- game units up and
 local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between shots: all around; upper half on the ground
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
--- Mid bosses must stay on the screen: the game deletes what is far outside, and the parts of a mid boss that are left then crash it.
-local MID_BOSS_HP  = 30                                -- the most HP it can have: ordinary enemies 2 to 20, the frog of Bounce Man's stage 46
-local MID_BOSS_WAY, MID_BOSS_UP = 1000, 200            -- farthest from the middle of the screen (its edges are at 1400 and 790)
+-- Mid bosses only recoil a little and come back, so that they stay on the screen and their own movement goes on. Pushed like the others they
+-- are held at the edge in the air, and far outside the game deletes them, and the parts that are left then crash it.
+local MID_BOSS_HP  = 30                                -- the most HP it can have on Normal: mid bosses 30 to 110, others up to 24
+local MID_BOSS_WAY = 1000                              -- farthest from the middle of the screen (its edges are at 1400)
+local RECOIL_WAY, RECOIL_OUT, RECOIL_BACK, RECOIL_REST = 220, 0.08, 0.3, 0.1     -- game units; seconds away, back, until the next one
 local ROCKET_FROM, ROCKET_TO = 0.08, 2.5              -- times its speed: almost hangs in the air, then shoots off
 local ROCKET_OUT, ROCKET_WAIT, ROCKET_TIME = 0.07, 0.4, 0.12   -- seconds: out of the arm; until it goes; from slow to fast
 local MINE_AFTER, MINE_SPEED = 0.3, 0.12             -- seconds; times its speed after that
@@ -973,12 +975,19 @@ local hit_has, hit_until = {}, 0       -- the traits of the last such shot
 local enemy_hp = {}                  -- enemy -&gt; { name, hp }
 local effects  = {}                  -- enemy -&gt; { name, start, done, way }: Knockback, goes on after the next roll
 
+local function is_mid_boss(e)
+  local inv  = resolve_inv_base()
+  local easy = inv and readInteger(inv + 0x388C) == 0          -- difficulty: on the easiest one every enemy has half the HP
+  return (readInteger(e + 0x1838, true) or 0) * (easy and 2 or 1) &gt;= MID_BOSS_HP
+end
+
 local function on_hit(e, name, hp, lost, now)          -- returns the new HP
   if hit_has.heavy and hp &gt; 1 then hp = math.max(1, hp - lost) end
   if hit_has.knockback and hp &gt; 0 and not name:match("^uEm[89]%d%d$") and not (effects[e] and effects[e].name == name and not effects[e].top) then     -- bosses are never moved
     local q = resolve_player_base()
     local before = effects[e] and effects[e].name == name and effects[e].home       -- hit again on the way down
-    effects[e] = { name = name, start = now, done = 0, home = before or readFloat(e + 0x54), way = q and readFloat(e + 0x50) &lt; readFloat(q + 0x50) and -1 or 1 }
+    if is_mid_boss(e) and (enemy_hp[e].stands or 0) &gt;= 3 then return hp end
+    effects[e] = { name = name, start = now, done = 0, off = is_mid_boss(e) and 0 or nil, own = readFloat(e + 0x50) - enemy_hp[e].x, home = before or readFloat(e + 0x54), way = q and readFloat(e + 0x50) &lt; readFloat(q + 0x50) and -1 or 1 }
   end
   return hp
 end
@@ -1003,25 +1012,24 @@ local function come_down(e, fx, now)
   return fx.y &gt; fx.home
 end
 
-local function is_mid_boss(e)
-  local inv  = resolve_inv_base()
-  local easy = inv and readInteger(inv + 0x388C) == 0          -- difficulty: on the easiest one every enemy has half the HP
-  return (readInteger(e + 0x1838, true) or 0) * (easy and 2 or 1) &gt;= MID_BOSS_HP
-end
-
-local function push(e, way, up)
-  local x, y = readFloat(e + 0x50), readFloat(e + 0x54)
-  if is_mid_boss(e) then
-    local camera
-    for _, a in ipairs(objects(LIST_CAMERAS)) do if class_name(a) == "uFreeCamera" then camera = a end end
-    if not camera then return end
-    local cx, cy = readFloat(camera + 0x50), readFloat(camera + 0x54)
-    if way &gt; 0 then way = math.min(way, math.max(0, cx + MID_BOSS_WAY - x))
-    else            way = math.max(way, math.min(0, cx - MID_BOSS_WAY - x)) end
-    up = math.min(up, math.max(0, cy + MID_BOSS_UP - y))
+-- The recoil is added to the boss's own movement and taken away again. Returns nil when it is over, and "stands" when the
+-- boss put itself back on its place: then nothing is taken away, and after three times it is not pushed again.
+local function recoil(e, fx, now)
+  local x, t = readFloat(e + 0x50), now - fx.start
+  if fx.x then
+    local back = (fx.x + fx.own - x) * fx.way             -- against the push, more than its own movement explains
+    if math.abs(fx.off) &gt; 60 and back &gt; 0.6 * math.abs(fx.off) then return "stands" end
+    fx.own = x - fx.x
   end
-  poke(e, 0x50, x + way)
-  poke(e, 0x54, y + up)
+  local camera
+  for _, a in ipairs(objects(LIST_CAMERAS)) do if class_name(a) == "uFreeCamera" then camera = a end end
+  local own  = x - fx.off
+  local most = camera and math.max(0, MID_BOSS_WAY - (own - readFloat(camera + 0x50)) * fx.way) or 0
+  local part = t &lt; RECOIL_OUT and 1 - (1 - t / RECOIL_OUT) ^ 2 or math.max(0, 1 - (t - RECOIL_OUT) / RECOIL_BACK)
+  poke(e, 0x50, own + math.min(RECOIL_WAY * part, most) * fx.way)
+  fx.x   = readFloat(e + 0x50)
+  fx.off = fx.x - own
+  return t &lt; RECOIL_OUT + RECOIL_BACK + RECOIL_REST and fx or nil
 end
 
 local function hit_tick(now)
@@ -1034,18 +1042,22 @@ local function hit_tick(now)
       if hp then
         local old, before = enemy_hp[e], hp
         if old and old.name == name and hp &lt; old.hp and now &lt; hit_until then hp = on_hit(e, name, hp, old.hp - hp, now) end
-        local fx = effects[e]
-        if fx and fx.name == name and hp &gt; 0 and fx.top then
+        local fx, stands = effects[e], old and old.name == name and old.stands or nil
+        if fx and fx.name == name and hp &gt; 0 and fx.off then
+          local more = recoil(e, fx, now)
+          if more == "stands" then stands = (stands or 0) + 1 else going[e] = more end
+        elseif fx and fx.name == name and hp &gt; 0 and fx.top then
           if come_down(e, fx, now) then going[e] = fx end
         elseif fx and fx.name == name and hp &gt; 0 then
           local done = 1 - math.max(0, 1 - (now - fx.start) / PUSH_TIME) ^ 2       -- fast at first
-          push(e, (done - fx.done) * PUSH_WAY * fx.way, (done - fx.done) * PUSH_UP)
+          poke(e, 0x50, readFloat(e + 0x50) + (done - fx.done) * PUSH_WAY * fx.way)
+          poke(e, 0x54, readFloat(e + 0x54) + (done - fx.done) * PUSH_UP)
           fx.done = done
           if done &gt;= 1 then fx.top = now end
           going[e] = fx
         end
         if hp ~= before and same_object(e) then writeInteger(e + 0x183C, hp) end
-        seen[e] = { name = name, hp = hp }
+        seen[e] = { name = name, hp = hp, stands = stands, x = readFloat(e + 0x50) }
       end
     end
   end

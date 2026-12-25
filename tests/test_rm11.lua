@@ -725,20 +725,46 @@ local function mid_boss(x, y, camera, name)
   hit("knockback", 7, enemy(E1, name or "uEm035", x, y, 40), "uShellPlWe002", 0); wr(E1 + 0x1838, "<i4", 46)
   list(25, camera == false and {} or { object(CAM, "uFreeCamera", 0, 0) })
 end
-local function hits(n) for _ = 1, n do wr(E1 + 0x183C, "<i4", hp(E1) - 1); run(1.5) end end
-test("Knockback: a mid boss stays on the screen, however often it is hit", function()
-  mid_boss(500, -600); hits(6); local x, y = pos(E1); near(x, 1000, 1); near(y, -600, 1)
-  mid_boss(-500, -600); hits(6); near((pos(E1)), -1000, 1)
+local function farthest(n, own)                        -- hits it n times; where it was at most, and the highest place
+  local lo, hi, top = 1e9, -1e9, -1e9
+  frame = function()
+    if own then own() end
+    local x, y = pos(E1); lo, hi, top = math.min(lo, x), math.max(hi, x), math.max(top, y)
+  end
+  for _ = 1, n do wr(E1 + 0x183C, "<i4", hp(E1) - 1); run(0.15) end
+  run(1); frame = nil; return lo, hi, top
+end
+-- (The user saw it: pushed like an ordinary enemy, the bird of Torch Man's stage was held at the edge in the air for the whole fight.)
+test("Knockback: a mid boss recoils a little and comes back to its place, without going up", function()
+  mid_boss(300, -600); local lo, hi, top = farthest(1); local x, y = pos(E1)
+  assert(hi > 480 and hi < 560, hi); near(lo, 300, 1); near(x, 300, 1); near(y, -600, 0.1); near(top, -600, 0.1)
 end)
-test("Knockback: a mid boss is not lifted above the screen", function()
-  mid_boss(500, 100); local top = -1e9
-  frame = function() top = math.max(top, readFloat(E1 + 0x54)) end; hits(3); assert(top <= 201 and top > 150, top)
+test("Knockback: many hits on a mid boss do not add up", function()
+  mid_boss(300, -600); local _, hi = farthest(15); assert(hi < 560, hi); near((pos(E1)), 300, 1)
 end)
-test("Knockback: a mid boss that is already further out stays where it is", function()
-  mid_boss(1200, 400); hits(2); local x, y = pos(E1); near(x, 1200, 0.1); near(y, 400, 0.1)
+test("Knockback: the recoil of a mid boss ends at the edge of the screen", function()
+  mid_boss(900, -600); local _, hi = farthest(5); near(hi, 1000, 1); near((pos(E1)), 900, 1)
+  mid_boss(-900, -600); local lo = farthest(5); near(lo, -1000, 1); near((pos(E1)), -900, 1)
+  mid_boss(1200, -600); lo, hi = farthest(5); near(lo, 1200, 1); near(hi, 1200, 1)
+end)
+test("Knockback: a mid boss keeps its own movement during the recoil", function()
+  mid_boss(300, -600); local own = 300
+  farthest(6, function() own = own - 2; writeFloat(E1 + 0x50, readFloat(E1 + 0x50) - 2) end); near((pos(E1)), own, 1)
+end)
+test("Knockback: a mid boss that jumps fast against the push is not taken for one that stands", function()
+  mid_boss(900, -600); local own, seen = 900, 0
+  farthest(8, function()
+    own = own - 24; writeFloat(E1 + 0x50, readFloat(E1 + 0x50) - 24); if readFloat(E1 + 0x50) - own > 100 then seen = seen + 1 end
+  end)
+  near((pos(E1)), own, 1); assert(seen > 8, seen)
+end)
+test("Knockback: a mid boss that puts itself back on its place is left there after three times", function()
+  mid_boss(300, -600); local n = 0
+  farthest(30, function() if math.abs(readFloat(E1 + 0x50) - 300) > 90 then writeFloat(E1 + 0x50, 300); n = n + 1 end end)
+  near((pos(E1)), 300, 1); assert(n == 3, n)
 end)
 test("Knockback: without a camera a mid boss is not pushed", function()
-  mid_boss(500, -600, false); hits(2); local x, y = pos(E1); near(x, 500, 0.1); near(y, -600, 0.1)
+  mid_boss(500, -600, false); local lo, hi = farthest(3); near(lo, 500, 0.1); near(hi, 500, 0.1)
 end)
 test("Knockback: ordinary enemies still fly off the screen", function()
   list(25, { object(CAM, "uFreeCamera", 0, 0) })
@@ -751,9 +777,10 @@ test("Knockback: the strongest ordinary enemy (20 HP) is no mid boss", function(
   list(25, { object(CAM, "uFreeCamera", 0, 0) })
   hit("knockback", 7, enemy(E1, "uEm008", 500, 50, 20), "uShellPlWe002", 0); wr(E1 + 0x1838, "<i4", 20); wr(E1 + 0x183C, "<i4", 19); run(0.6); near((pos(E1)), 1700, 5)
 end)
-test("Knockback: a mid boss has half the HP on the easiest difficulty and still stays on the screen", function()
-  mid_boss(500, -600); wr(INV + 0x388C, "<i4", 0); wr(E1 + 0x1838, "<i4", 23); wr(E1 + 0x183C, "<i4", 20); hits(3); near((pos(E1)), 1000, 1)
-  mid_boss(500, -600); wr(INV + 0x388C, "<i4", 2); wr(E1 + 0x1838, "<i4", 23); wr(E1 + 0x183C, "<i4", 20); run(1.5); hits(1); assert(pos(E1) > 1500, pos(E1))
+test("Knockback: a mid boss has half the HP on the easiest difficulty and still only recoils", function()
+  local function hit_once() wr(E1 + 0x1838, "<i4", 23); wr(E1 + 0x183C, "<i4", 20); return select(2, farthest(1)) end
+  zero(INV + 0x388C, 4); wr(INV + 0x388C, "<i4", 0); mid_boss(300, -600); assert(hit_once() < 560)
+  wr(INV + 0x388C, "<i4", 2); mid_boss(300, -600); assert(hit_once() > 1400)
 end)
 test("Gemini fires two shots side by side", function()
   start(5); until_roll("gemini", 0); run(0.02); assert(readInteger(CAVE) == 1)

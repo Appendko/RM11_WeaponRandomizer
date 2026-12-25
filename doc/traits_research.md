@@ -243,4 +243,28 @@ The path and multi-shot traits were recorded part by part on all their weapons (
   em022 and em041 72, em035 46, em051 40; em010, em031 and em050 30; em028 24, em008 20, em054 16, all others 12 or less.
   Five of these were also measured in the game and are the same.
 - Seen in the game: the second frog from 46 HP to defeated with real Knockback shots only. The core stayed on the screen, went back into its
-  balloon and could always be hit. The fight against the first frog was seen only in parts. Mid bosses of other stages were not visited.
+  balloon and could always be hit. The fight against the first frog was seen only in parts.
+
+### Mid bosses recoil instead of flying (same day, replaces the rule "up to 1000 units" above)
+
+- Report: many mid bosses behaved oddly. Seen: every hit added a big push and a lift. The mammoth (Tundra) left the floor and snapped back, the
+  bird (Torch) hung at the right edge for the whole fight.
+- Now: one hit moves a mid boss 220 units away in 0.08 s and back in 0.3 s, no lift, hits do not add up. The offset is put on top of the boss's
+  own movement and taken off again, never beyond 1000 units from the middle of the screen. A boss that puts itself back three times is no
+  longer pushed.
+- Recorded with real Buster shots, without a trait and with Knockback, all 8 stages, no errors:
+
+| Stage | Mid boss | With Knockback |
+|---|---|---|
+| Block | `uEm011` (second place, camera 9) | same way as without; was hit only at the edge, where it is not pushed further |
+| Acid | `uEm017` | 700 -> about 900 -> 700, same pattern |
+| Blast | `uEm051`, trains `uEm051Ride` | trains are in list 12, the table does not touch them: they stay on the rails |
+| Bounce | `uEm035` (second frog) | recoils, core stays in reach, fought to the end |
+| Fuse | `uEm034` (fixed to the wall) | shakes by up to 57 units |
+| Tundra | `uEm041` | 836 -> 907 -> 836, stays on the floor, charge as without |
+| Torch | `uEm047` | recoils, jumps across the room, lands in the right place |
+| Impact | `uEm022` | about 200 back, returns, stays on the floor |
+
+- Only Bounce was fought to the end with this version. Not visited: first fights of Block (camera 4) and Bounce.
+- From the code, not tested: Heavy and Homing look only at list 11, so the trains in Blast Man's stage get no Heavy damage and Homing may aim
+  at the invisible `uEm051` in the middle of the room.
