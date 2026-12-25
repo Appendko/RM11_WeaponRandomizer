@@ -316,6 +316,9 @@ local GEMINI_GAP   = 45                                     -- game units up and
 local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between shots: all around; upper half on the ground
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
+-- Mid bosses must stay on the screen: the game deletes what is far outside, and the parts of a mid boss that are left then crash it.
+local MID_BOSS_HP  = 20                                -- the most HP it can have: ordinary enemies 2 to 12, the frog of Bounce Man's stage 46
+local MID_BOSS_WAY, MID_BOSS_UP = 1000, 200            -- farthest from the middle of the screen (its edges are at 1400 and 790)
 local ROCKET_FROM, ROCKET_TO = 0.08, 2.5              -- times its speed: almost hangs in the air, then shoots off
 local ROCKET_OUT, ROCKET_WAIT, ROCKET_TIME = 0.07, 0.4, 0.12   -- seconds: out of the arm; until it goes; from slow to fast
 local MINE_AFTER, MINE_SPEED = 0.3, 0.12             -- seconds; times its speed after that
@@ -420,7 +423,7 @@ local function alive(a) return (readInteger(a + 0x10) or 0) &amp; 7 == 2 end
 local function same_object(a) return object_vtable[a] and alive(a) and readQword(a) == object_vtable[a] end
 local function poke(a, offset, v) if same_object(a) then writeFloat(a + offset, v) end end
 
-local LIST_HELPERS, LIST_ENEMIES, LIST_SHOTS, LIST_DIVE, LIST_SCREENS, LIST_EFFECTS = 10, 11, 13, 14, 17, 21
+local LIST_HELPERS, LIST_ENEMIES, LIST_SHOTS, LIST_DIVE, LIST_SCREENS, LIST_EFFECTS, LIST_CAMERAS = 10, 11, 13, 14, 17, 21, 25
 local function objects(list)
   local out, seen = {}, {}
   local m = resolve_manager()
@@ -601,7 +604,7 @@ local function write_stream()
   local js = string.format(
     'window.rmState={"active":true,"gear":"%s","icon":%d,"interval":%d,"remaining":%d,"maximum":%d,"trait":"%s","seed":%d,"paused":%s};',
     gear_str, weapon, new_interval, math.floor(remaining_ms), maximum_delay * 1000,
-    trait and trait.id or "", seed, tostring(time_stopped)
+    trait and trait.id or "normal", seed, tostring(time_stopped)
   )
   local f = io.open(stream_file, "w")
   if f then f:write(js) f:close() end
@@ -811,7 +814,7 @@ local function randomize()
   if af then writeByte(af, (lock_charge or autocharge_normal_entry.Active) and 1 or 0) end
 
   local gear_str = lock_charge and "Power Gear" or "Normal"
-  status_entry.Description = '"' .. (trait and trait.name .. ' ' or '') .. weapon_names[weapon] .. ' | ' .. gear_str .. '"'
+  status_entry.Description = '"' .. (trait and trait.name or "Normal") .. ' ' .. weapon_names[weapon] .. ' | ' .. gear_str .. '"'
 
   roll_time = 0
 end
@@ -1000,6 +1003,21 @@ local function come_down(e, fx, now)
   return fx.y &gt; fx.home
 end
 
+local function push(e, way, up)
+  local x, y = readFloat(e + 0x50), readFloat(e + 0x54)
+  if (readInteger(e + 0x1838, true) or 0) &gt;= MID_BOSS_HP then
+    local camera
+    for _, a in ipairs(objects(LIST_CAMERAS)) do if class_name(a) == "uFreeCamera" then camera = a end end
+    if not camera then return end
+    local cx, cy = readFloat(camera + 0x50), readFloat(camera + 0x54)
+    if way &gt; 0 then way = math.min(way, math.max(0, cx + MID_BOSS_WAY - x))
+    else            way = math.max(way, math.min(0, cx - MID_BOSS_WAY - x)) end
+    up = math.min(up, math.max(0, cy + MID_BOSS_UP - y))
+  end
+  poke(e, 0x50, x + way)
+  poke(e, 0x54, y + up)
+end
+
 local function hit_tick(now)
   local seen, going = {}, {}
   if (trait and (trait.has.heavy or trait.has.knockback)) or now &lt; hit_until or next(effects) then
@@ -1015,8 +1033,7 @@ local function hit_tick(now)
           if come_down(e, fx, now) then going[e] = fx end
         elseif fx and fx.name == name and hp &gt; 0 then
           local done = 1 - math.max(0, 1 - (now - fx.start) / PUSH_TIME) ^ 2       -- fast at first
-          poke(e, 0x50, readFloat(e + 0x50) + (done - fx.done) * PUSH_WAY * fx.way)
-          poke(e, 0x54, readFloat(e + 0x54) + (done - fx.done) * PUSH_UP)
+          push(e, (done - fx.done) * PUSH_WAY * fx.way, (done - fx.done) * PUSH_UP)
           fx.done = done
           if done &gt;= 1 then fx.top = now end
           going[e] = fx

@@ -228,3 +228,15 @@ The path and multi-shot traits were recorded part by part on all their weapons (
 - Stress test: 14 heavy pairs, constant fire for 1 minute, up to 241 objects, no crash. It found one bug (a fire that got the memory of a
   fireball was taken for the old shot), fixed.
 - Not tested in the game: Knockback on enemies that walk on the ground with this version, a boss with this version.
+
+## Knockback and mid bosses, 2026-12-25
+
+- Report: Knockback threw the first big frog of Bounce Man's stage (`uEm035`, 46 HP) off the screen. Made to happen again: after 6 hits the
+  game crashed at `game.exe+148F74`.
+- Cause: the frog's position (`+50`) stands still at the right side of the room while the model hops through the room by animation
+  (joints: pointer at `+1358`, 0xC0 bytes each, place in the world at `+B0`). Each hit moved that position 1200 units further out. Far outside
+  the frog was gone, and its tongue (own object, pointer to the frog at `+3098`) read through the empty pointer.
+- Fix: enemies with a maximum of 20 HP or more (`+1838`) are pushed only up to 1000 units left/right of the middle of the screen and 200 above
+  it. The middle is the position of `uFreeCamera` (list 25). Without that object they are not pushed.
+- Seen in the game: 18 hits, position stops at the limit; pushed both ways; defeated with real shots, door opens, no crash, no Lua error.
+- Ordinary enemies seen so far have 2, 6 or 12 HP. The mid bosses of the other stages were not measured.

@@ -41,10 +41,11 @@ All 9 weapons (including Mega Buster) are eligible. The AutoCharge chip is autom
 
 ### Weapon traits
 
-Some weapons can roll a trait that changes their shots. The trait is shown on the overlay and in the table.
+Every roll has a trait. All but Normal change the shots. The trait is shown on the overlay and in the table.
 
 | Trait | Effect | Buster | Block | Acid | Chain | Thunder | Bounce | Torch | Pile | Tundra |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Normal | The weapon as it is in the game | x | x | x | x | x | x | x | x | x |
 | Giant | Twice as big in every phase (also explosions and the Torch dive), hits a bigger area | x | x | x | x | x | x | x | | |
 | Wild | Each shot flies off at its own angle | x | x | x | x | | x | x | | |
 | Swift | 1.6 times as fast | x | x | x | x | x | x | x | | |
@@ -55,14 +56,14 @@ Some weapons can roll a trait that changes their shots. The trait is shown on th
 | Boomerang | Comes back | x | x | x | | | x | x | | |
 | Growing | Gets bigger as it flies, up to 3 times | x | x | x | x | x | x | x | | |
 | Triple | Three shots in a fan | x | | x | x | | x | x | | |
-| Knockback | Throws enemies up and away, then they come down again; not bosses | x | x | x | x | x | x | x | x | x |
+| Knockback | Throws enemies up and away, then they come down again; mid bosses stay on the screen, bosses are not moved | x | x | x | x | x | x | x | x | x |
 | Rocket | Flies out, almost stops in the air for a moment, then shoots off 2.5 times as fast | x | | x | x | x | x | x | | |
 | Mine | Slows down and drifts | x | x | x | | | x | x | | |
 | Meteor | Falls from the sky onto the nearest enemy | x | | x | x | | x | | | |
 | Gemini | Two shots side by side | x | | x | x | | x | x | | |
 | Nova | Six shots: a fan over the upper half on the ground, all around in the air | x | | x | x | | | x | | |
 
-About 30% of all rolls have no trait. About 5% are **Legendary**: two traits at once, for example Nova + Wave. The overlay
+About 30% of all rolls are Normal. About 5% are **Legendary**: two traits at once, for example Nova + Wave. The overlay
 shows them with a gold star.
 
 On Acid Barrier the traits work on the shot, not on the barrier.
