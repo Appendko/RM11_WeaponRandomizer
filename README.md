@@ -18,7 +18,7 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 
 | Action | Hotkey |
 |--------|--------|
-| Toggle randomizer on/off | `Ctrl + A` |
+| Turn everything on/off | `Ctrl + A` |
 
 - **On:** The randomizer immediately picks a weapon and gear state, then switches every 30 seconds of play. The time
   stops while there is nothing to play: menus, stage select, READY, boss gates and intros, the scene after a boss. It runs
@@ -28,7 +28,12 @@ A Cheat Engine table that randomly cycles your equipped weapon and gear state ev
 While it is on, the Awakener Chip stays active, so weapons don't use energy. All weapons are unlocked; enter a stage
 after turning it on so the game picks them up. Rush Coil and Rush Jet can be called and used with every weapon, and a second call brings the new Rush at once, also in the middle of a Coil jump. Every shop item is on sale at a low price.
 
-Two optional checkboxes: **AutoCharge** (also with the normal gear) and **Auto-Restore Consumables at Shop**.
+The main line has three sub items. `Ctrl + A` turns all of them on; untick what you don't want, and it stays off at the
+next start until you load the table again.
+
+- **Weapon randomizer:** the rolls of weapon, gear and trait. Without it you play as usual, only with the helpers.
+- **AutoCharge:** also with the normal gear.
+- **Auto-Restore Consumables at Shop:** fills lives, tanks and the other consumables, so you don't have to buy them one by one.
 
 ### What gets randomized
 
@@ -71,7 +76,7 @@ On Acid Barrier the traits work on the shot, not on the barrier.
 ### Seed
 
 Every run has a seed, shown in the "Run seed" line of the table. The same seed gives the same weapons, times, gears and
-traits. To use one, tick the line, type the number, then turn the randomizer off and on. (The angles of Wild are not part of it.)
+traits. To use one, tick the line, type the number, then press `Ctrl + A` twice (off and on). (The angles of Wild are not part of it.)
 
 ## Streaming Overlay
 

@@ -100,9 +100,9 @@ local function rec(id)
       if k ~= "Active" then rawset(t, k, x); return end
       if v.Active == x then return end
       local h = rawget(t, x and "OnActivate" or "OnDeactivate")
-      script_running = true
-      if h then h(t, true) end; v.Active = x; if h then h(t, false) end
-      script_running = false
+      local outer = script_running; script_running = true
+      if not h or h(t, true) then v.Active = x; if h then h(t, false) end end   -- the first call can say no
+      script_running = outer
     end })
 end
 local records = {}
@@ -290,6 +290,49 @@ test("a new roll comes every 30 seconds, and the overlay is told so", function()
   end
   for i = 2, #times do near(times[i], 30, 0.05) end
 end)
+local function rush_is(nop)
+  for a, b in pairs(RUSH) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= (nop and (a == 0x247E5C and RUSH_LEAVES[i] or 0x90) or v) then return false end end end
+  return true
+end
+-- ---- the main line (21) and its three sub items: randomizer (49), AutoCharge (42), Auto-Restore (47) ------
+local function ticks() local s = ""; for _, id in ipairs({ 21, 49, 42, 47 }) do s = s .. (records[id].Active and "x" or "-") end; return s end
+test("the main line turns all three sub items on, and off again", function()
+  start(1); assert(ticks() == "xxxx", ticks()); run(1); assert(mem[INV + 0x3B11] == 1)
+  records[21].Active = false; assert(ticks() == "----", ticks())
+end)
+test("a sub item that was unticked stays off at the next start, and comes back when it is ticked", function()
+  start(1); records[42].Active = false; records[21].Active = false; start(1); assert(ticks() == "xx-x", ticks())
+  records[42].Active = true; records[21].Active = false; start(1); assert(ticks() == "xxxx", ticks())
+end)
+test("without the randomizer only the helpers work: no rolls, no traits, the gear is free, the overlay is off", function()
+  start(5); until_roll("giant", 0); records[49].Active = false; run(0.3)
+  assert(stream:find('"active":false', 1, true), stream); assert(calls_original()); assert(rush_is(true))
+  assert(records[21].Description:find("randomizer off", 1, true), records[21].Description)
+  writes = {}; mem[GEAR + 0x4B8] = 0; wr(GEAR + 0x4A4, "<f", 100); list(13, { shot(S1, "uShellPlBuster") }); run(60, 0.1)
+  assert(not writes[PLAYER + 0x341C] and mem[GEAR + 0x4B8] == 0); near(readFloat(GEAR + 0x4A4), 100); near(readFloat(S1 + 0x70), 1)
+  assert(mem[INV + 0x3B11] == 1 and mem[INV + 0x3B1B] == 1 and readSmallInteger(INV + 0x3C70) == 511)
+  records[49].Active = true; run(0.3); assert(stream:find('"active":true', 1, true)); assert(not calls_original())
+end)
+test("starting with the randomizer unticked changes no weapon", function()
+  start(1); records[49].Active = false; records[21].Active = false; writes = {}; start(1); run(60, 0.1)
+  assert(ticks() == "x-xx", ticks()); assert(not writes[PLAYER + 0x341C]); assert(rush_is(true)); assert(readSmallInteger(INV + 0x3C70) == 511)
+end)
+test("the randomizer can not be ticked while the main line is off", function()
+  records[49].Active = true; assert(ticks() == "----", ticks())
+end)
+test("the AutoCharge chip is as before after the main line goes off", function()
+  start(1); run(1); assert(mem[INV + 0x3B11] == 1); records[21].Active = false; assert(mem[INV + 0x3B11] == 0)
+  mem[INV + 0x3B11] = 1; start(1); run(1); records[21].Active = false; assert(mem[INV + 0x3B11] == 1)
+end)
+test("in the table the three are inside the main line, and seed and monitor are not", function()
+  local f = assert(RM11_OPEN("RM11_WeaponRandomizer.CT", "rb")); local ct = f:read("a"); f:close()
+  local depth, at = 0, {}
+  for tag, text in ct:gmatch("<(/?%a+)[^<>]*>([^<]*)") do
+    if tag == "CheatEntry" then depth = depth + 1 elseif tag == "/CheatEntry" then depth = depth - 1
+    elseif tag == "ID" and not at[text] then at[text] = depth end
+  end
+  assert(at["21"] == 1 and at["49"] == 2 and at["42"] == 2 and at["47"] == 2 and at["48"] == 1 and at["30"] == 1)
+end)
 test("the table line shows the version when it is off, also in the file itself", function()
   local f = assert(RM11_OPEN("lua/rm11.lua", "rb")); local version = f:read("a"):match('local VERSION = "(v[^"]+)"'); f:close(); assert(version, "no VERSION")
   local line = '"' .. version .. ' -- press CTRL-A to start --"'
@@ -347,10 +390,6 @@ test("a weapon the player picked is left alone between rolls, also after a boss 
   start(5); until_roll(nil, 3); wr(PLAYER + 0x341C, "<I4", 2); run(0.3); mem[PLAYER + 0x2A10] = 0; run(1); mem[PLAYER + 0x2A10] = 1; run(0.3)
   assert(slot() == 2, slot())
 end)
-local function rush_is(nop)
-  for a, b in pairs(RUSH) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= (nop and (a == 0x247E5C and RUSH_LEAVES[i] or 0x90) or v) then return false end end end
-  return true
-end
 test("Rush keeps the weapon and a second call brings him at once while the table is on, and the game's own code comes back", function()
   start(1); assert(rush_is(true)); records[21].Active = false; assert(rush_is(false))
 end)

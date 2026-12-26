@@ -66,28 +66,41 @@ game.exe+235487:
           <ID>0</ID>
         </Hotkey>
       </Hotkeys>
-    </CheatEntry>
-    <CheatEntry>
-      <ID>42</ID>
-      <Description>"AutoCharge (normal weapon)"</Description>
-      <Color>0080FF</Color>
-      <VariableType>Auto Assembler Script</VariableType>
-      <AssemblerScript>[ENABLE]
+      <CheatEntries>
+        <CheatEntry>
+          <ID>49</ID>
+          <Description>"Weapon randomizer (weapon, gear, trait)"</Description>
+          <Color>0080FF</Color>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
 
 [DISABLE]
 
 </AssemblerScript>
-    </CheatEntry>
-    <CheatEntry>
-      <ID>47</ID>
-      <Description>"Auto-Restore Consumables at Shop"</Description>
-      <Color>0080FF</Color>
-      <VariableType>Auto Assembler Script</VariableType>
-      <AssemblerScript>[ENABLE]
+        </CheatEntry>
+        <CheatEntry>
+          <ID>42</ID>
+          <Description>"AutoCharge (also with the normal gear)"</Description>
+          <Color>0080FF</Color>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
 
 [DISABLE]
 
 </AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>47</ID>
+          <Description>"Auto-Restore Consumables at Shop"</Description>
+          <Color>0080FF</Color>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+[DISABLE]
+
+</AssemblerScript>
+        </CheatEntry>
+      </CheatEntries>
     </CheatEntry>
     <CheatEntry>
       <ID>48</ID>
@@ -345,6 +358,8 @@ local autocharge_normal_entry = addresslist.getMemoryRecordByID(42)
 local restore_entry           = addresslist.getMemoryRecordByID(47)
 local status_entry            = addresslist.getMemoryRecordByID(21)
 local seed_entry              = addresslist.getMemoryRecordByID(48)
+local random_entry            = addresslist.getMemoryRecordByID(49)
+local main_on                 = false
 
 local t              = createTimer(nil)
 local gauge_timer    = createTimer(nil)
@@ -667,7 +682,7 @@ local function lock_state()
     writeByte(p + 0x3B1F, 1)  -- Cooling System ∞: always active
     writeByte(p + 0x3B11, lock_charge and 1 or (autocharge_normal_entry.Active and 1 or 0))  -- AutoCharge chip flag
   end
-  if gear then
+  if gear and random_entry.Active then
     writeFloat(gear + 0x4A4, 0.0)   -- gear gauge: always drain
     writeFloat(gear + 0x4C0, 0.0)   -- cooldown gauge: always drain
     local gear_type_addr = gear + 0x4B8
@@ -1438,84 +1453,127 @@ timer_onTimer(stream_timer, write_stream)
 timer_setInterval(stream_timer, 200)
 timer_setEnabled(stream_timer, false)
 
-local function shop_tick()
+timer_onTimer(shop_timer, function()
+  if main_on then unlock_weapons() end
   unlock_shop_items()
   restore_consumables()
-end
-timer_onTimer(shop_timer, shop_tick)
+end)
 timer_setInterval(shop_timer, 1000)
 timer_setEnabled(shop_timer, true)
 
-local SEED_HELP = "Run seed (tick to type one)"
-seed_entry.OnActivate = function(memrec, before)
-  if before then return true end
-  local text = inputQuery("Run seed", "Number for the next start (Ctrl+A off and on):", tostring(seed))
-  local n = text and text:match("^%s*(%d+)%s*$")
-  if not n or #n &gt; 9 then return end                   -- cancelled or not a number: nothing changes
-  typed_seed = tonumber(n)
-  seed_entry.Description = '"' .. SEED_HELP .. ' | next: ' .. n .. '"'
-end
+-- What the lines of the table do. In a function of its own: Lua allows only 200 local variables outside.
+;(function()
+  -- The main line (status_entry) turns its three sub items on and off. A sub item the player unticks stays off at the next start.
+  local autocharge_before = nil                          -- the chip as the player had it
+  local sub_items = { { entry = autocharge_normal_entry, want = true }, { entry = restore_entry, want = true }, { entry = random_entry, want = true } }
 
-status_entry.OnActivate = function(memrec, before)
-  if before then return true end  -- return true to allow activation to proceed
-  -- ShopDiscount: scan for original bytes → patch; if already patched, just record the address
-  -- pcall guards against AOBScanModuleUnique failing so activation always continues
-  local ok, sd_addr = pcall(scan_shop_discount, SHOP_DISC_ORIG)
-  if ok and sd_addr then
-    writeBytes(sd_addr, 0x48,0x33,0xD2,0xBA,0xA9,0x1F,0x1D,0x6B,0x90,0x90,0x90,0x90,0x90,0x90)
-    shop_discount_addr = sd_addr
-  else
-    ok, sd_addr = pcall(scan_shop_discount, SHOP_DISC_PATCH)
-    if ok and sd_addr then shop_discount_addr = sd_addr end
+  local SEED_HELP = "Run seed (tick to type one)"
+  seed_entry.OnActivate = function(memrec, before)
+    if before then return true end
+    local text = inputQuery("Run seed", "Number for the next start (Ctrl+A off and on):", tostring(seed))
+    local n = text and text:match("^%s*(%d+)%s*$")
+    if not n or #n &gt; 9 then return end                   -- cancelled or not a number: nothing changes
+    typed_seed = tonumber(n)
+    seed_entry.Description = '"' .. SEED_HELP .. ' | next: ' .. n .. '"'
   end
-  resolve_stream_file()
-  seed, typed_seed = typed_seed or math.random(1, 32767) * 30000 + math.random(0, 29999), nil
-  roll_count = 0
-  seed_entry.Description = '"' .. SEED_HELP .. ' | now: ' .. seed .. '"'
-  shots, shots_time, volley, torch = {}, nil, nil, nil
-  enemy_hp, effects, hit_until = {}, {}, 0
-  triple_install()
-  timer_setEnabled(gauge_timer, true)
-  timer_setEnabled(trait_timer, true)
-  rush_keeps_weapon(true)
-  last_clock, new_life = nil, false
-  randomize()
-  timer_setEnabled(t, true)
-  timer_setEnabled(stream_timer, true)
-end
 
-status_entry.OnDeactivate = function(memrec, before)
-  if before then return true end  -- return true to allow deactivation to proceed
-  -- ShopDiscount: restore original bytes using stored address or by scanning for patched bytes
-  local sd_addr = shop_discount_addr
-  if not sd_addr then
-    local ok, found = pcall(scan_shop_discount, SHOP_DISC_PATCH)
-    if ok then sd_addr = found end
-  end
-  if sd_addr then
-    writeBytes(sd_addr, 0x48,0xC1,0xFA,0x17,0x48,0x8B,0xC2,0x48,0xC1,0xE8,0x3F,0x48,0x03,0xD0)
-  end
-  shop_discount_addr = nil
-  timer_setEnabled(t, false)
-  timer_setEnabled(gauge_timer, false)
-  timer_setEnabled(trait_timer, false)
-  timer_setEnabled(stream_timer, false)
-  trait           = nil
-  pcall(restore_limits)
-  triple_remove()
-  if big_bombs then big_bombs = false; no_jumps(BIG_BOMB_CODE, false) end
-  rush_keeps_weapon(false)
-  lock_charge     = false
-  autocharge_flag = nil
-  inv_base        = nil
-  local player = resolve_player_base()
-  if player then writeByte(player + 0x35AC, 0) end
-  status_entry.Description = '"' .. VERSION .. ' -- press CTRL-A to start --"'
-  if stream_file then
+  local function write_stream_off()
+    if not stream_file then return end
     local sf = io.open(stream_file, "w")
     if sf then sf:write('window.rmState={"active":false};') sf:close() end
   end
-end
+
+  local function start_rolls()
+    resolve_stream_file()
+    seed, typed_seed = typed_seed or math.random(1, 32767) * 30000 + math.random(0, 29999), nil
+    roll_count = 0
+    seed_entry.Description = '"' .. SEED_HELP .. ' | now: ' .. seed .. '"'
+    shots, shots_time, volley, torch = {}, nil, nil, nil
+    enemy_hp, effects, hit_until = {}, {}, 0
+    triple_install()
+    last_clock, new_life = nil, false
+    randomize()
+    timer_setEnabled(t, true)
+    timer_setEnabled(stream_timer, true)
+  end
+
+  local function stop_rolls()
+    timer_setEnabled(t, false)
+    timer_setEnabled(stream_timer, false)
+    trait       = nil
+    shots       = {}
+    pcall(restore_limits)
+    triple_remove()
+    if big_bombs then big_bombs = false; no_jumps(BIG_BOMB_CODE, false) end
+    lock_charge = false
+    local player = resolve_player_base()
+    if player then writeByte(player + 0x35AC, 0) end
+    status_entry.Description = '"' .. VERSION .. ' -- randomizer off, the rest is on --"'
+    write_stream_off()
+  end
+
+  for _, item in ipairs(sub_items) do
+    item.entry.OnActivate = function(memrec, before)
+      if before then return main_on or item.entry ~= random_entry end      -- the randomizer needs the main line
+      item.want = true
+      if item.entry == random_entry then start_rolls() end
+    end
+    item.entry.OnDeactivate = function(memrec, before)
+      if before then return true end
+      if main_on then item.want = false end                                -- not when the main line turns it off
+      if item.entry == random_entry then stop_rolls() end
+    end
+  end
+
+  status_entry.OnActivate = function(memrec, before)
+    if before then return true end  -- return true to allow activation to proceed
+    -- ShopDiscount: scan for original bytes → patch; if already patched, just record the address
+    -- pcall guards against AOBScanModuleUnique failing so activation always continues
+    local ok, sd_addr = pcall(scan_shop_discount, SHOP_DISC_ORIG)
+    if ok and sd_addr then
+      writeBytes(sd_addr, 0x48,0x33,0xD2,0xBA,0xA9,0x1F,0x1D,0x6B,0x90,0x90,0x90,0x90,0x90,0x90)
+      shop_discount_addr = sd_addr
+    else
+      ok, sd_addr = pcall(scan_shop_discount, SHOP_DISC_PATCH)
+      if ok and sd_addr then shop_discount_addr = sd_addr end
+    end
+    local af = get_autocharge_flag()
+    autocharge_before = af and readByte(af)
+    unlock_weapons()
+    timer_setEnabled(gauge_timer, true)
+    timer_setEnabled(trait_timer, true)                  -- also needed for Rush
+    rush_keeps_weapon(true)
+    main_on = true
+    status_entry.Description = '"' .. VERSION .. ' -- randomizer off, the rest is on --"'
+    for _, item in ipairs(sub_items) do
+      if item.want then item.entry.Active = true end
+    end
+  end
+
+  status_entry.OnDeactivate = function(memrec, before)
+    if before then return true end  -- return true to allow deactivation to proceed
+    -- ShopDiscount: restore original bytes using stored address or by scanning for patched bytes
+    local sd_addr = shop_discount_addr
+    if not sd_addr then
+      local ok, found = pcall(scan_shop_discount, SHOP_DISC_PATCH)
+      if ok then sd_addr = found end
+    end
+    if sd_addr then
+      writeBytes(sd_addr, 0x48,0xC1,0xFA,0x17,0x48,0x8B,0xC2,0x48,0xC1,0xE8,0x3F,0x48,0x03,0xD0)
+    end
+    shop_discount_addr = nil
+    main_on = false
+    timer_setEnabled(gauge_timer, false)
+    timer_setEnabled(trait_timer, false)
+    for _, item in ipairs(sub_items) do item.entry.Active = false end
+    rush_keeps_weapon(false)
+    local af = get_autocharge_flag()
+    if af and autocharge_before then writeByte(af, autocharge_before) end
+    autocharge_flag = nil
+    inv_base        = nil
+    status_entry.Description = '"' .. VERSION .. ' -- press CTRL-A to start --"'
+  end
+end)()
 
 getAutoAttachList().add("game.exe")
 --TRAINERGENERATORSTOP--
