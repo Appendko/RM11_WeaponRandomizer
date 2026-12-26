@@ -1,6 +1,10 @@
 # Mega Man 11 Weapon Randomizer
 
+![Mega Man 11 Weapon Randomizer](images/megaman11_weapon_randomizer.png)
+
 A Cheat Engine table that randomly cycles your equipped weapon and gear state every 30 seconds — designed for challenge runs and streaming.
+
+Unofficial fan project, not affiliated with Capcom.
 
 ## Requirements
 
@@ -118,4 +122,5 @@ overlay/
   weapons.zh.js           — Traditional Chinese weapon names
   rm11_stream.js          — Written by the CT at runtime; do not edit
   0.webp – 8.webp         — Weapon icons (index matches weapon slot)
+images/                   — Logos (English and Japanese)
 ```
