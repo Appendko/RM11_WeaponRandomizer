@@ -1,5 +1,7 @@
 # Mega Man 11 Weapon Randomizer
 
+English | [繁體中文](README.zh-TW.md)
+
 ![Mega Man 11 Weapon Randomizer](images/megaman11_weapon_randomizer.png)
 
 A Cheat Engine table that randomly cycles your equipped weapon and gear state every 30 seconds — designed for challenge runs and streaming.
@@ -82,6 +84,52 @@ On Acid Barrier the traits work on the shot, not on the barrier.
 Every run has a seed, shown in the "Run seed" line of the table. The same seed gives the same weapons, times, gears and
 traits. To use one, tick the line, type the number, then press `Ctrl + A` twice (off and on). (The angles of Wild are not part of it.)
 
+## Good to know before playing
+
+**Turning it on**
+
+- Press `Ctrl + A` **before entering a stage**, or the unlocked weapons may not work there.
+- The main line has three sub items, all on by default: **Weapon randomizer**, **AutoCharge** and **Auto-Restore Consumables at Shop**.
+- Untick what you don't want. It stays off until you load the table again.
+- With the Weapon randomizer off, you choose your weapon and gears as usual. The other helpers still work.
+
+**Gear** (Weapon randomizer on)
+
+- You can't use Speed Gear or turn on Power Gear yourself. The randomizer decides: 90% of rolls have no gear, 10% have Power Gear.
+- You can still use Double Gear. The game's own rule applies: low HP only.
+- On a Power Gear roll, the charge stays full and the gear never overheats.
+
+**Weapons**
+
+- You get a new weapon, gear and trait every 30 seconds. All 9 weapons can come up, including Mega Buster.
+- You can switch weapons yourself until the next roll, but the trait only works on the rolled weapon.
+- Weapons use no energy.
+- AutoCharge also works without Power Gear.
+
+**Time**
+
+- It stops in menus, on stage select, at READY, at boss gates and intros, and in the scene after a boss.
+- It keeps running while you are dead or carried by Beat. After a death you get the rolled weapon back.
+
+**Traits**
+
+- About 30% of rolls are "Normal" (no change), and about 5% are Legendary (two traits, gold star).
+- The extra damage of Heavy never lands the last hit. A boss can have an empty HP bar and still be alive: hit it once more, with any weapon.
+- Knockback doesn't move bosses, and mid bosses only recoil a little.
+- Meteor falls through ceilings and platforms.
+- On Acid Barrier, traits change the shot, not the barrier.
+
+**Rush and shop**
+
+- Rush Coil and Rush Jet work with every weapon, and you keep that weapon. You can call Rush again at once, even in the middle of a Coil jump.
+- Every shop item is on sale at a low price.
+- Go to the shop and your lives, tanks and other consumables are filled to the max at once, without talking or buying. You decide when: nothing happens until you go there.
+
+**Before a run**
+
+- Back up your save and use a separate save slot. The table changes your weapon unlocks, shop items and consumables, and saving will probably keep those changes.
+- To race with the same rolls, use the same seed and the same table version. Only the angles of Wild will differ.
+
 ## Streaming Overlay
 
 The `overlay/` folder contains a browser-based bar you can add to OBS or any streaming software.
@@ -122,5 +170,6 @@ overlay/
   weapons.zh.js           — Traditional Chinese weapon names
   rm11_stream.js          — Written by the CT at runtime; do not edit
   0.webp – 8.webp         — Weapon icons (index matches weapon slot)
+README.zh-TW.md           — Playing guide in Traditional Chinese
 images/                   — Logos (English and Japanese)
 ```
