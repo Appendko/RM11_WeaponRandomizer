@@ -37,7 +37,7 @@ next start until you load the table again.
 
 - **Weapon randomizer:** the rolls of weapon, gear and trait. Without it you play as usual, only with the helpers.
 - **AutoCharge:** also with the normal gear.
-- **Auto-Restore Consumables at Shop:** fills lives, tanks and the other consumables, so you don't have to buy them one by one.
+- **Auto-Restore Consumables at Shop:** go to the shop and your lives, tanks and other consumables are filled to the max at once, without talking or buying. You decide when to refill: nothing happens until you go there.
 
 ### What gets randomized
 
