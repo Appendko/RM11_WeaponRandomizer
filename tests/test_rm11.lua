@@ -367,11 +367,16 @@ test("the time stops while the game shows a new weapon, and the weapon there is 
   time_stops(function() list(9, {}); run(1); wr(SCENE + 0x50, "<i4", 22); wr(PLAYER + 0x341C, "<I4", 1); list(9, { PLAYER }) end,
     function() assert(readInteger(PLAYER + 0x341C) == 1); wr(SCENE + 0x50, "<i4", 2) end)
 end)
-test("the time runs on while Mega Man is dead", function()
-  time_runs(function() wr(PLAYER + 0x183C, "<i4", 0); mem[PLAYER + 0x2A10] = 0 end)
+test("the time stops from the death of Mega Man until he can be controlled again", function()
+  time_stops(function() wr(PLAYER + 0x183C, "<i4", 0); mem[PLAYER + 0x2A10] = 0 end,
+    function() wr(PLAYER + 0x183C, "<i4", 28); run(1); assert(paused(), "too early: he is back, but READY is still there"); mem[PLAYER + 0x2A10] = 1 end)
 end)
-test("the time runs on while Beat carries Mega Man", function()
-  time_runs(function() mem[PLAYER + 0x2A10] = 0; list(10, { object(E1, "uPlayer::uShotPosition"), object(E2, "uPl202") }) end)
+test("the time stops while Beat carries Mega Man", function()
+  time_stops(function() mem[PLAYER + 0x2A10] = 0; list(10, { object(E1, "uPlayer::uShotPosition"), object(E2, "uPl202") }) end,
+    function() list(10, { E1 }); mem[PLAYER + 0x2A10] = 1 end)
+end)
+test("the time stops in a scene inside a stage, with a boss already there (before the Wily fight)", function()
+  time_stops(function() mem[PLAYER + 0x2A10] = 0; list(11, { enemy(E1, "uEm903", 500, 0, 100) }) end, function() mem[PLAYER + 0x2A10] = 1 end)
 end)
 test("the time runs on with Rush", function() time_runs(function() list(10, { object(E2, "uPl200") }) end) end)
 

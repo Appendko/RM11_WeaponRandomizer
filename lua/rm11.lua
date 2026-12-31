@@ -221,13 +221,12 @@ end
 -- Mega Man can be controlled (+2A10). 0 during READY, gates, boss intros and scenes, and also while he is dead or with Beat.
 local function in_control(q) return readByte(q + 0x2A10) == 1 end
 
--- The time of a roll does not count while there is nothing to play: no stage, a new weapon is shown, a menu, READY, a gate, a boss intro, a scene.
--- It does count while Mega Man is dead (HP 0) and while Beat (uPl202) carries him.
-local MENUS, BEAT = { uGUISubScreen = true, uGUIOption = true }, { uPl202 = true }
+-- The time of a roll counts only while the player can control Mega Man. It waits without a stage, while a new weapon is shown, in a menu,
+-- at READY, a gate, a boss intro, a scene, and from his death (or Beat's rescue) until he can be controlled again.
+local MENUS = { uGUISubScreen = true, uGUIOption = true }
 local function nothing_to_play()
   local q = resolve_player_base()
-  if not q or scene_id() == 22 or has_object(LIST_SCREENS, MENUS) then return true end
-  return not in_control(q) and readInteger(q + 0x183C) ~= 0 and not has_object(LIST_HELPERS, BEAT)
+  return not q or not in_control(q) or scene_id() == 22 or has_object(LIST_SCREENS, MENUS)
 end
 
 -- Rush. The game goes back to the Buster when Rush is called, and Rush leaves when another weapon is in use. These three

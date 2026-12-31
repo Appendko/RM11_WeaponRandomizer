@@ -9,3 +9,4 @@ var weaponNames = [
   "釘樁衝擊",
   "冰原風暴"
 ];
+var pausedWord = "暫停";   // above the seconds while the time waits

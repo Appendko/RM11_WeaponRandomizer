@@ -9,3 +9,4 @@ var weaponNames = [
   "Pile Driver",
   "Tundra Storm"
 ];
+var pausedWord = "paused";   // above the seconds while the time waits

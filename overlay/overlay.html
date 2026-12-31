@@ -15,19 +15,18 @@ body {
   position: relative;
   height: 72px;
   background: #101523;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
 }
 
 .bar-fill {
   position: absolute;
   top: 0; left: 0; bottom: 0;
-  border-radius: 4px;
   will-change: width;
 }
 
 .bar-fill.mode-normal {
-  background: linear-gradient(90deg, #0c48b0 0%, #1565d8 55%, #1a72f0 100%);
+  background: linear-gradient(90deg, #024570 0%, #04619a 55%, #0677bc 100%);
 }
 
 .bar-fill.mode-power {
@@ -47,7 +46,7 @@ body {
   inset: 0;
   display: flex;
   align-items: center;
-  padding: 0 18px;
+  padding: 0 16px;
   pointer-events: none;
 }
 
@@ -62,23 +61,22 @@ body {
 .trait {
   flex-shrink: 0;
   margin-right: 12px;
-  padding: 2px 10px 4px;
-  border: 2px solid currentColor;
-  border-radius: 6px;
-  background: rgba(8,12,24,0.72);
+  padding: 1px 12px 4px;
+  border-radius: 10px;
+  color: #141a2a;                /* the fill is the color of the trait, set below */
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
   white-space: pre;
 }
-.trait.two { font-size: 17px; line-height: 1.25; padding: 2px 8px 3px; }   /* Legendary: two lines */
+.trait.two { font-size: 17px; line-height: 1.25; padding: 2px 10px 4px; }   /* Legendary: two lines */
 
 .weapon-name {
   font-size: 36px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: #d8e8ff;
-  text-shadow: 0 1px 6px rgba(0,0,0,0.95);
+  color: #f2f6ff;
+  text-shadow: 0 1px 5px rgba(0,0,0,0.95);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -88,8 +86,8 @@ body {
 
 .bar-sep {
   width: 1px;
-  height: 22px;
-  background: rgba(180,210,255,0.15);
+  height: 34px;
+  background: rgba(255,255,255,0.18);
   margin: 0 14px;
   flex-shrink: 0;
 }
@@ -111,19 +109,19 @@ body {
   font-size: 28px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-  color: rgb(180, 210, 255);
+  color: #eef3ff;
   text-shadow: 0 1px 4px rgba(0,0,0,0.9);
-  letter-spacing: 0.04em;
   white-space: nowrap;
   flex-shrink: 0;
-  min-width: 60px;
+  min-width: 62px;
   text-align: right;
-  line-height: 1.1;
+  line-height: 1.05;
 }
 .paused .time-label::before {   /* small, above the seconds: no extra width */
   content: attr(data-note);
   display: block;
   font-size: 15px;
+  line-height: 1.1;
 }
 
 .bar-track.paused .bar-fill { filter: grayscale(0.85) brightness(0.7); animation: none; }
@@ -133,7 +131,7 @@ body {
   inset: 0;
   display: none;
   align-items: center;
-  padding: 0 18px;
+  padding: 0 16px;
 }
 
 .bar-inactive span {
@@ -197,7 +195,6 @@ var state     = { active: false };
 var loadedAt  = 0;
 var scriptVer = 0;
 var shown     = null;   // the time on the screen: between two rolls it only goes down
-var PAUSED    = { en: 'paused', ja: '一時停止', zh: '暫停' };
 
 function reloadState() {
   window.rmState = undefined;
@@ -244,11 +241,11 @@ function frame() {
     traitBadge.style.display  = trs.length ? '' : 'none';
     traitBadge.textContent    = (trs.length > 1 ? '\u2605 ' : '') + trs.map(function (t) { return t[lang] || t.en; }).join('\n+ ');
     traitBadge.className      = trs.length > 1 ? 'trait two' : 'trait';
-    traitBadge.style.color    = trs.length > 1 ? '#ffd83d' : trs.length ? trs[0].color : '';
+    traitBadge.style.background = trs.length > 1 ? '#ffd83d' : trs.length ? trs[0].color : '';
     gearState.textContent     = state.gear;
     gearState.className       = 'gear-state ' + (isPower ? 'state-power' : 'state-normal');
     timeLabel.textContent     = Math.ceil(remaining / 1000) + ' s';
-    timeLabel.dataset.note    = state.paused ? PAUSED[lang] || PAUSED.en : '';
+    timeLabel.dataset.note    = state.paused ? window.pausedWord || 'paused' : '';   // from the language file
   }
   requestAnimationFrame(frame);
 }

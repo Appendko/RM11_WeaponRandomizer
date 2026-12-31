@@ -27,8 +27,8 @@ Unofficial fan project, not affiliated with Capcom.
 | Turn everything on/off | `Ctrl + A` |
 
 - **On:** The randomizer immediately picks a weapon and gear state, then switches every 30 seconds of play. The time
-  stops while there is nothing to play: menus, stage select, READY, boss gates and intros, the scene after a boss. It runs
-  on while Mega Man is dead and while Beat carries him. After a death he gets the rolled weapon back.
+  counts only while you can control Mega Man. It waits in menus, on stage select, at READY, at boss gates and intros, in scenes,
+  and from a death or a rescue by Beat until you can move again. Then you get the rolled weapon back and the seconds go on.
 - **Off:** All locks are released and the randomizer stops.
 
 While it is on, the Awakener Chip stays active, so weapons don't use energy. All weapons are unlocked; enter a stage
@@ -108,8 +108,8 @@ traits. To use one, tick the line, type the number, then press `Ctrl + A` twice 
 
 **Time**
 
-- It stops in menus, on stage select, at READY, at boss gates and intros, and in the scene after a boss.
-- It keeps running while you are dead or carried by Beat. After a death you get the rolled weapon back.
+- It counts only while you can control Mega Man. It waits in menus, on stage select, at READY, at boss gates and intros, and in scenes.
+- It also waits after a death or while Beat carries you, until you can move again. You keep the rolled weapon and the seconds.
 
 **Traits**
 
@@ -138,7 +138,7 @@ The `overlay/` folder contains a browser-based bar you can add to OBS or any str
 
 1. Add a **Browser Source** to your scene.
 2. Check **Local file** and browse to `overlay/overlay.html`.
-3. Set **Width** to however wide you want the bar (e.g. 600).
+3. Set **Width** to however wide you want the bar (e.g. 900; on a narrow bar long weapon names are cut).
 4. Set **Height** to **72** (the bar has no padding — position it in OBS as needed).
 5. Check **Transparent background**.
 
@@ -155,7 +155,7 @@ Weapon names are auto-detected from your browser language. You can override with
 | Japanese | `overlay.html?lang=ja` |
 | Traditional Chinese | `overlay.html?lang=zh` |
 
-To add a new language, copy `overlay/weapons.js`, rename it `overlay/weapons.XX.js` (where `XX` is the BCP 47 language tag), and translate the names in order.
+To add a new language, copy `overlay/weapons.js`, rename it `overlay/weapons.XX.js` (where `XX` is the BCP 47 language tag), and translate the names in order, and the word `pausedWord`.
 
 ## File Overview
 
