@@ -380,6 +380,74 @@ test("the time stops in a scene inside a stage, with a boss already there (befor
 end)
 test("the time runs on with Rush", function() time_runs(function() list(10, { object(E2, "uPl200") }) end) end)
 
+-- ---- Wave on Pile Driver: Mega Man swings up and down while he dashes. The numbers of the dash are from a recording of the game ----
+local function pile_on(height, length)               -- the test lines of the table; sizes are chosen by ticking again and again
+  start(5); records[50].Active = true
+  for id, want in pairs({ [51] = height, [52] = length }) do
+    for _ = 1, 5 do if records[id].Description:find(": " .. want .. " ", 1, true) then break end; records[id].Active = true; assert(not records[id].Active, "a size line stays unticked") end
+    assert(records[id].Description:find(": " .. want .. " ", 1, true), records[id].Description)
+  end
+  run(0.3); assert(state().slot == 7 and state().trait == "wave", state().text)
+end
+local function dash(o)                               -- returns lowest and highest point, turns, end height, all from the start height
+  o = o or {}
+  local x, y, low, high, turns, last, way = 0, o.y or 500, 0, 0, 0, 0, 0
+  local top, bottom = y + (o.ceiling or 1e9), y - (o.floor or 1e9)
+  local function put(ny) wr(PLAYER + 0x54, "<f", math.max(bottom, math.min(top, ny))) end
+  wr(PLAYER + 0x50, "<f", 0); wr(PLAYER + 0x54, "<f", y)
+  if o.air then frame = function() y = y - 8; wr(PLAYER + 0x54, "<f", y) end end
+  run(0.3); frame = nil; y = readFloat(PLAYER + 0x54)
+  shot(S1, o.class or "uShellPlWe002", 0, 0, 0); wr(S1 + 0x1404, "<f", 100); list(13, { S1 }); run(0.15); near(readFloat(PLAYER + 0x54), y)
+  local n, trace = 0, {}
+  frame = function()
+    n = n + 1; put(readFloat(PLAYER + 0x54)); local now_y = readFloat(PLAYER + 0x54)      -- the game holds him at walls, then shows him
+    if n > 1 then
+      local d = now_y - y; trace[#trace + 1] = d; low, high = math.min(low, d), math.max(high, d)
+      if math.abs(d - last) > 1 then local w = d > last and 1 or -1; if way ~= 0 and w ~= way then turns = turns + 1 end; way = w end
+      last = d
+    end
+    if n <= (o.stop or 17) then wr(PLAYER + 0x50, "<f", 50 * n) end
+  end
+  run(0.33); frame = nil; list(13, {}); local after = readFloat(PLAYER + 0x54); run(0.3); near(readFloat(PLAYER + 0x54), after, 0.01)
+  return low, high, turns, last, trace
+end
+test("Pile Driver Wave from the ground: up and back to the ground, never below it", function()
+  pile_on("medium", "medium"); local low, high, turns = dash(); assert(low >= -0.5, low); near(high, 240, 25); assert(turns >= 2, turns)
+end)
+test("Pile Driver Wave in the air: up and down around the height of the dash", function()
+  pile_on("medium", "medium"); local low, high = dash({ air = true }); near(low, -120, 20); near(high, 120, 20)
+end)
+test("Pile Driver Wave: the sizes can be changed while the game runs, big is higher and long has fewer swings", function()
+  pile_on("small", "short"); local _, h1, t1 = dash(); pile_on("big", "long"); local _, h2, t2 = dash()
+  near(h1, 120, 20); near(h2, 400, 30); assert(t1 > t2, t1 .. " / " .. t2)
+end)
+test("Pile Driver Wave: random takes one height for each dash", function()
+  pile_on("random", "long"); local seen, most, least = {}, 0, 1e9
+  for _ = 1, 12 do local _, h = dash(); most, least = math.max(most, h), math.min(least, h); assert(h > 90 and h < 420, h) end
+  assert(most - least > 50, most - least)
+end)
+test("Pile Driver Wave stops where the dash stops, at a wall or in an enemy", function()
+  pile_on("medium", "medium"); local _, _, _, _, trace = dash({ stop = 4 }); near(trace[#trace], trace[8], 0.01); assert(trace[#trace] > 50)
+end)
+test("Pile Driver Wave slides along a ceiling and comes back to the ground", function()
+  pile_on("big", "long"); local low, high, _, last = dash({ ceiling = 100, floor = 0 }); near(high, 100, 0.5); assert(low >= -0.5, low); assert(last < 60, last)
+end)
+test("Pile Driver Wave in the air slides along a floor and goes up again", function()
+  pile_on("big", "medium"); local low, high = dash({ air = true, floor = 60 }); assert(low >= -60.5, low); assert(high > 120, high)
+end)
+test("Pile Driver Wave: Mega Man is not moved by the explosion, another weapon, another trait or while he can not be controlled", function()
+  pile_on("big", "medium"); local low, high = dash({ class = "uShellPlWe002_Bom" }); assert(low == 0 and high == 0)
+  low, high = dash({ class = "uShellPlBuster" }); assert(low == 0 and high == 0)
+  mem[PLAYER + 0x2A10] = 0; low, high = dash(); assert(low == 0 and high == 0); mem[PLAYER + 0x2A10] = 1
+  records[50].Active = false; until_roll("heavy", 7); low, high = dash(); assert(low == 0 and high == 0)
+end)
+test("Pile Driver Wave is only in the test lines, not in the normal rolls, and the gear can be chosen", function()
+  pile_on("medium", "medium"); records[53].Active = true; run(0.3); assert(state().gear == "Power Gear"); records[53].Active = true; run(0.3); assert(state().gear == "Normal")
+  run(30); assert(state().slot == 7 and state().trait == "wave")
+  records[50].Active = false
+  for _ = 1, 3000 do run(1, 0.2); local st = state(); assert(not (st.slot == 7 and st.trait:find("wave")), st.trait) end
+end)
+
 -- ---- weapon after a new life, Rush ----------------------------------------------------------------
 local function slot() return readInteger(PLAYER + 0x341C) end
 test("after a death Mega Man gets the rolled weapon back when he can be controlled again", function()

@@ -47,6 +47,15 @@ local traits = {
   { id = "gemini", name = "Gemini", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
   { id = "nova", name = "Nova", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
 }
+-- Wave on Pile Driver, only to try it (table lines 50 to 53), not in the normal rolls. The dash itself goes in waves: Mega Man swings
+-- up and down. Without it a dash is about 850 game units long, 50 per frame, always at the same height.
+local pile = {
+  on = false, power = false,                               -- every roll is Pile Driver Wave; with Power Gear
+  heights = { { "small", 120 }, { "medium", 240 }, { "big", 400 }, { "random" } },     -- game units from the lowest to the highest point
+  lengths = { { "short", 285 }, { "medium", 425 }, { "long", 850 } },                  -- way of one swing: 3, 2 or 1 in a dash
+  height = 2, length = 2,                                  -- the chosen ones
+  dash = nil,                                              -- the dash that is going on
+}
 local GIANT_SIZE   = 2.0
 local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
 local SWIFT_SPEED  = 1.6
@@ -584,6 +593,10 @@ local function randomize()
   new_interval = dice(minimum_delay, maximum_delay) * 1000
   lock_charge  = dice(1, 10) == 1      -- 10%: Power Geared, 90%: Normal
   trait        = pick_trait(weapon, dice)
+  if pile.on then
+    weapon, lock_charge = 7, pile.power
+    for _, tr in ipairs(traits) do if tr.id == "wave" then trait = tr end end
+  end
 
   local player = resolve_player_base()
   if player then writeInteger(player + 0x341C, weapon) end  -- weapon slot
@@ -623,6 +636,8 @@ end
 -- ---- traits on live shots: only numbers inside the shot objects are changed ------------------------
 -- Parts of an attack that stand still or are placed by the game: no traits of these kinds.
 local PART_WITHOUT = {
+  uShellPlWe002     = { path = true },                             -- Pile Driver: moves with Mega Man, see pile.tick
+  uShellPlWe002_Bom = { path = true },
   uShellPlWe006    = { path = true },                              -- Torch: the first fireball; the fires of the dive take them
   uShellPlWe007Bom = { path = true, count = true },                -- Chain Blast: explosion
   uShellPlWe004    = { path = true, count = true },                -- Scramble Thunder: the flash that sends out the sparks
@@ -1064,6 +1079,41 @@ local function explosion_tick(live)
   end
 end
 
+-- The wave follows the way Mega Man has dashed, not the time: it stands still when the dash does (at a wall, in an enemy). From the ground
+-- it only goes up. What the game changes itself stays: when it holds him back at a ceiling or floor, the wave slides along there.
+function pile.tick(live)
+  local STEP = 150                                         -- most game units up or down at once
+  local q, shell = resolve_player_base(), nil
+  for a, s in pairs(live) do if s.class == "uShellPlWe002" and s.all.wave and alive(a) then shell = a end end
+  if not (q and shell and in_control(q)) then pile.dash = nil; return end
+  object_vtable[q] = readQword(q)
+  local x, y = readFloat(q + 0x50), readFloat(q + 0x54)
+  local d = pile.dash
+  if not d or d.shell ~= shell or d.q ~= q then
+    local height = pile.heights[pile.height][2]
+    if not height then height = pile.heights[1][2] + math.random() * (pile.heights[3][2] - pile.heights[1][2]) end
+    d = { shell = shell, q = q, x = x, y = y, way = 0, off = 0, up = math.huge, down = -math.huge, height = height,
+          ground = os.clock() - ground.since > 0.06 }      -- his height did not change just before
+    pile.dash = d
+  end
+  local moved, own = math.abs(x - d.x), y - d.y
+  if moved > 400 or math.abs(own) > 400 then pile.dash = nil; return end        -- the game put him somewhere else
+  if d.step and d.step * own < 0 and math.abs(own) > 1 then                     -- held back
+    d.off = d.off + own
+    if d.step > 0 then d.up = d.off else d.down = d.off end
+  end
+  d.way = d.way + moved
+  local turn_ = d.way / pile.lengths[pile.length][2] * 2 * math.pi
+  local wave  = d.ground and d.height * (1 - math.cos(turn_)) / 2 or d.height / 2 * math.sin(turn_)
+  local step  = math.max(d.down, math.min(d.up, wave)) - d.off
+  step = math.max(-STEP, math.min(STEP, step))
+  if moved > 0 and step ~= 0 then
+    poke(q, 0x54, y + step)
+    d.off, d.step = d.off + step, step
+  elseif moved > 0 then d.step = nil end
+  d.x, d.y = x, readFloat(q + 0x54)
+end
+
 local function trait_tick()
   local now, first = os.clock(), shots_time == nil
   local seconds    = first and 0 or math.min(now - shots_time, 0.1)
@@ -1156,6 +1206,7 @@ local function trait_tick()
   end
   dive_tick(now, seconds, live, near_enemies)
   explosion_tick(live)
+  pile.tick(live)
   shots, shots_time = live, now
   watch_ground(now)
   spread_volley(now)
@@ -1243,6 +1294,24 @@ timer_setEnabled(shop_timer, true)
     status_entry.Description = '"' .. VERSION .. ' -- randomizer off, the rest is on --"'
     write_stream_off()
   end
+
+  -- Lines to try Wave on Pile Driver. A size line only goes to the next size when it is ticked, it never stays ticked.
+  local pile_entry = addresslist.getMemoryRecordByID(50)
+  local function roll_now() if random_entry.Active then randomize() end end
+  pile_entry.OnActivate   = function(memrec, before) if before then return true end; pile.on = true; roll_now() end
+  pile_entry.OnDeactivate = function(memrec, before) if before then return true end; pile.on = false; roll_now() end
+  local function chooser(id, name, count, get, set)
+    local entry = addresslist.getMemoryRecordByID(id)
+    local function show() entry.Description = '"' .. name .. ": " .. get() .. ' (tick for the next one)"' end
+    entry.OnActivate = function(memrec, before) if before then set(count); show() end; return false end
+    show()
+  end
+  chooser(51, "Wave height", #pile.heights, function() return pile.heights[pile.height][1] end, function(n) pile.height = pile.height % n + 1 end)
+  chooser(52, "Wave length", #pile.lengths, function() return pile.lengths[pile.length][1] end, function(n) pile.length = pile.length % n + 1 end)
+  chooser(53, "Gear", 2, function() return pile.power and "Power Gear" or "Normal" end, function()
+    pile.power = not pile.power
+    if pile.on then roll_now() end
+  end)
 
   for _, item in ipairs(sub_items) do
     item.entry.OnActivate = function(memrec, before)

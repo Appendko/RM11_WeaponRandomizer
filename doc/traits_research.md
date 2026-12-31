@@ -330,3 +330,15 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
   Bounce Ball's three balls fall side by side (about 100 apart); before they fell on one line and looked like one.
 - Seen with a ceiling and a platform above the enemy: Buster, Acid Barrier, Chain Blast, Bounce Ball. Power Gear and Triple, Giant, Homing, Rocket + Meteor:
   no errors. Fall time to an enemy in the middle: Buster about 0.3 s, Chain Blast about 1.2 s.
+
+## Wave on Pile Driver: the dash swings (2027-01-01, offline only, NOT tested in the game)
+
+- **The plain dash**, from a recording of 2025-12-25 (from Rush Jet, 60 samples per second): the shot `uShellPlWe002` is there at once, Mega Man waits
+  about 0.15 s, then moves 50 game units per frame for about 860 units (0.27 s). `+54` (height) does not change. Player state `+8` goes from 1 to 3
+  a little after he starts to move. `+2A10` stays 1.
+- **Wave:** the script moves Mega Man's `+54` between the frames. The swing follows the way he dashed, not the time, so it stops with the dash
+  (wall, enemy). From the ground it only goes up; in the air half up, half down. When the game holds him back, the wave slides along that side.
+- **To try it:** table lines 50 to 53 (every roll Pile Driver + Wave; height 120 / 240 / 400 / random; swing 285 / 425 / 850 long; gear). It is not
+  in the normal rolls, so the same seed still gives the same run.
+- **Open, needs the game:** does the height stay written during the dash; walls, thin floors, ceilings, pits (up to 209 units per frame with big +
+  short, 150 at most per write); the end of the dash; the pile in an enemy; does the hit area follow; ground and air; Power Gear.
