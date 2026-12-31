@@ -97,13 +97,11 @@ body {
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
+  color: #f2f6ff;                /* white on both bars: the word and the red bar show Power Gear */
   text-shadow: 0 1px 4px rgba(0,0,0,0.9);
   flex-shrink: 0;
   white-space: nowrap;
 }
-
-.gear-state.state-normal { color: #7aaae0; }
-.gear-state.state-power  { color: #ff4444; }
 
 .time-label {
   font-size: 28px;
@@ -151,7 +149,7 @@ body {
     <span class="trait" id="traitBadge" style="display:none"></span>
     <span class="weapon-name" id="weaponName">—</span>
     <div class="bar-sep"></div>
-    <span class="gear-state state-normal" id="gearState">—</span>
+    <span class="gear-state" id="gearState">—</span>
     <div class="bar-sep"></div>
     <span class="time-label" id="timeLabel">—</span>
   </div>
@@ -243,7 +241,6 @@ function frame() {
     traitBadge.className      = trs.length > 1 ? 'trait two' : 'trait';
     traitBadge.style.background = trs.length > 1 ? '#ffd83d' : trs.length ? trs[0].color : '';
     gearState.textContent     = state.gear;
-    gearState.className       = 'gear-state ' + (isPower ? 'state-power' : 'state-normal');
     timeLabel.textContent     = Math.ceil(remaining / 1000) + ' s';
     timeLabel.dataset.note    = state.paused ? window.pausedWord || 'paused' : '';   // from the language file
   }
