@@ -99,7 +99,7 @@ function CE.auto_assemble(text, base, write)           -- true, or false and the
 end
 
 -- ---- settings ----------------------------------------------------------------------------------
-CE.defaults = { weaponrandomizer = "1", autocharge = "1", autorestore = "1", seed = "", hotkey = "Ctrl+F8", sound = "1" }
+CE.defaults = { weaponrandomizer = "1", autocharge = "1", autorestore = "1", seed = "", hotkey = "Ctrl+0", sound = "1" }
 function CE.settings(text)                             -- "Name=value" lines; ; and # start a comment
   local r = {}
   for k, v in pairs(CE.defaults) do r[k] = v end
@@ -177,7 +177,7 @@ local function main()
 
   api.script("rm11")()
   local keys = CE.hotkey(settings.hotkey)
-  if not keys then log("Hotkey=%s is not understood, using Ctrl+F8", settings.hotkey); keys = CE.hotkey("Ctrl+F8") end
+  if not keys then log("Hotkey=%s is not understood, using Ctrl+0", settings.hotkey); keys = CE.hotkey("Ctrl+0") end
   log("ready: %s turns it on and off", settings.hotkey)
 
   local function toggle()
