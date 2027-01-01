@@ -99,7 +99,7 @@ function CE.auto_assemble(text, base, write)           -- true, or false and the
 end
 
 -- ---- settings ----------------------------------------------------------------------------------
-CE.defaults = { weaponrandomizer = "1", autocharge = "1", autorestore = "1", seed = "", hotkey = "Ctrl+0", sound = "1" }
+CE.defaults = { weaponrandomizer = "1", autocharge = "1", autorestore = "1", seed = "", hotkey = "Ctrl+0", sound = "1", autostart = "1" }
 function CE.settings(text)                             -- "Name=value" lines; ; and # start a comment
   local r = {}
   for k, v in pairs(CE.defaults) do r[k] = v end
@@ -200,8 +200,10 @@ local function main()
     if not ok then errors = errors + 1; if errors <= 20 then log("ERROR %s", why) end end
   end
   local report = os.clock() + 60
+  local auto   = settings.autostart ~= "0"              -- turn on by itself, as soon as the game has its item list
   while true do
     CE.run_due(timers, os.clock(), call)
+    if auto and (readQword(base + 0xC3F710) or 0) ~= 0 then auto = false; if not record(21).Active then call(toggle) end end
     local down = api.in_front()
     for _, k in ipairs(keys) do down = down and api.key_down(k) end
     if down and not held then call(toggle) end

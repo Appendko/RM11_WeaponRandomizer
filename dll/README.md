@@ -16,7 +16,7 @@ Next to `game.exe`:
 - `RM11Rnd\overlay\`: the overlay for OBS
 - `RM11Rnd\RM11Rnd.log` is written at every start: seed, errors, time per step
 
-`Ctrl + 0` turns it on and off: one beep = on, two low beeps = off. Do not use it together with the Cheat Engine table; it checks
+It turns on by itself at the start (`AutoStart=1`, not tried in the real game yet). `Ctrl + 0` turns it off and on: one beep = on, two low beeps = off. Do not use it together with the Cheat Engine table; it checks
 for that and then does nothing. The same seed gives the same run in both versions.
 
 ## Build and test
