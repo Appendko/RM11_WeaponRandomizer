@@ -80,7 +80,7 @@ shows them with a gold star.
 On Acid Barrier the traits work on the shot, not on the barrier.
 
 On Pile Driver they work on the dash: with Wave, Homing, Swift and Rocket it is Mega Man himself who swings, climbs to the enemy or gets
-faster. Giant makes its explosion 4 times as big, and with Rapid he does not bounce back after a hit.
+faster. With Wave the dash is slower and longer, and with Wave and Homing he leans into the way he flies. Giant makes its explosion 4 times as big, and with Rapid he does not bounce back after a hit.
 
 On Scramble Thunder they work on the first flash. It flies, and the sparks start where it lands. Swift, Rocket and Mine work on the sparks.
 

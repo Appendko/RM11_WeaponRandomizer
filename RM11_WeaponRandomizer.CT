@@ -368,6 +368,7 @@ local pile = {
   lengths = { { "short", 250 }, { "medium", 375 }, { "long", 750 } },                  -- way of one swing: 3, 2 or 1 in a dash
   height = 2, length = 2,                                  -- the chosen ones
   dash = nil,                                              -- the dash that is going on
+  slow = 0.6, longer = 2.5,                                -- Wave: times the speed and the time of the dash; the plain 0.3 s are too short to see a way
   boom = 4,                                                -- Giant: times the size of the shockwave; the pile itself stays as it is
   climb = 70,                                              -- Homing: most game units up or down per frame (the dash: 50 forward)
 }
@@ -1408,6 +1409,10 @@ local function dive_tick(now, seconds, live, near_enemies)
         end
         if s.has.meteor then                               -- straight down onto the enemy
           local x, y = readFloat(a + 0x1420), readFloat(a + 0x1424)
+          -- With Power Gear the game sends three streams (78, 49 and 13 degrees down): columns before, on and behind the enemy.
+          local COLUMN, slope = 250, math.abs(y) / math.max(math.abs(x), 0.001)         -- game units between two columns
+          local side = slope &gt; 2 and -1 or slope &lt; 0.6 and 1 or 0
+          if side ~= 0 then poke(a, 0x50, readFloat(a + 0x50) + side * COLUMN * (x &lt; 0 and -1 or 1)) end
           poke(a, 0x1420, 0); poke(a, 0x1424, -math.sqrt(x * x + y * y))
         end
         local x = readFloat(a + 0x1420)
@@ -1455,9 +1460,10 @@ function pile.stop()                                       -- else he would fly 
   object_vtable[d.q] = readQword(d.q)
   if d.speed then poke(d.q, 0x1864, 0) end
   if d.fall then poke(d.q, 0x1874, d.fall) end
+  if d.lean then poke(d.q, 0x1850, 0) end                  -- upright again
 end
 
--- Swift and Rocket: the speed of the dash (+18, with Power Gear +1C, game units per frame) and its time (+10, +14) are in the game's weapon
+-- Swift, Rocket and Wave: the speed of the dash (+18, with Power Gear +1C, game units per frame) and its time (+10, +14) are in the game's weapon
 -- settings. They are changed only while he dashes.
 function pile.settings(q, speed, time)
   local param, set = q and read_pointer(q + 0x35F0 + 8 * 3), pile.set
@@ -1478,6 +1484,7 @@ end
 function pile.fast(live)
   local q, has = resolve_player_base(), nil
   for a, s in pairs(live) do if s.class == "uShellPlWe002" and alive(a) then has = s.all end end
+  if has and has.wave then return pile.settings(q, pile.slow, pile.longer) end
   if not has or not (has.swift or has.rocket) then return pile.settings(q, 1, 1) end
   if has.swift then return pile.settings(q, SWIFT_SPEED, 1) end
   local LONGER, SLOW_PART, SLOW, FAST = 1.5, 0.45, 0.15, 2                   -- Rocket: times its time; part of it that is slow; times its speed
@@ -1513,21 +1520,25 @@ function pile.tick(live, now, near_enemies)
   if d.over then return end
   local function finish() pile.stop(); pile.dash = { shell = shell, q = q, over = true } end       -- no wave for the rest of this dash
   local moved = math.abs(x - d.x)
-  d.x = x
+  local up = y - (d.now_y or y)
+  d.x, d.now_y = x, y
   if moved == 0 or moved &gt; 400 then                        -- no new frame yet, or he stands
     if d.speed and now - d.moved_at &gt; 0.03 then finish() end
     return
   end
   d.all, d.moved_at = d.all + moved, now
   local step = math.abs(readFloat(q + 0x19B0))             -- game units per frame: 50, with Power Gear 60; slower at the start, no wave then
-  if step &lt; 45 or step &gt; 100 then return end
-  if d.all &gt; (step &gt; 55 and 1125 or 855) then              -- the whole dash: 860, with Power Gear 1130
+  local slow = live[shell].all.wave and pile.set           -- the slow dash of Wave
+  local speed, far = slow and pile.slow or 1, slow and pile.slow * pile.longer or 1          -- times the plain speed and way
+  if step &lt; 45 * speed or step &gt; 100 then return end
+  if d.all &gt; (step &gt; 55 * speed and 1125 or 855) * far then              -- the whole dash: 860, with Power Gear 1130
     return finish()
   end
   object_vtable[q] = readQword(q)
   local goal = d.homing and pile.target(x, y, readInteger(q + 0x1844) == 1 and 1 or -1, near_enemies())
   if d.homing and not goal then                            -- nobody there (any more): straight on
     if d.fall then d.speed = 0; poke(q, 0x1864, 0) end
+    if d.lean then d.lean = nil; poke(q, 0x1850, 0) end
     return
   end
   if not d.fall then
@@ -1536,11 +1547,15 @@ function pile.tick(live, now, near_enemies)
     poke(q, 0x1874, -MOST)
   else d.way = d.way + moved end
   local frames = math.max(1, math.min(3, math.floor(moved / step + 0.5)))        -- since the last tick; the next one comes about as late
-  local turn_  = (d.way + frames * step) / pile.lengths[pile.length][2] * 2 * math.pi
+  local turn_  = (d.way + frames * step) / (pile.lengths[pile.length][2] * far) * 2 * math.pi
   local wave   = d.ground and d.height * (1 - math.cos(turn_)) / 2 or d.height / 2 * math.sin(turn_)
   if goal then wave, MOST = goal - d.y, pile.climb end
   d.speed = math.max(-MOST, math.min(MOST, (d.y + wave - y) / frames))
   poke(q, 0x1864, d.speed)
+  -- He leans into the way he really goes (+1850: degrees, nose down; the game makes his rotation from it in every frame, for both sides).
+  local lean = math.max(-45, math.min(45, -math.deg(math.atan(up, moved))))
+  d.lean = (d.lean or 0) + (lean - (d.lean or 0)) * 0.6
+  poke(q, 0x1850, d.lean)
 end
 
 local function trait_tick()

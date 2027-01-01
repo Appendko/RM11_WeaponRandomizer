@@ -408,17 +408,17 @@ local function dash(o)                               -- returns lowest and highe
   local step = 0                                      -- how far he goes this frame; his speed up counts only at full speed, and the fall limit too
   local function move()
     if falls_as_before() then wr(PLAYER + 0x1874, "<f", -40) end
-    local v = step < 50 and 0 or math.max(readFloat(VY), readFloat(PLAYER + 0x1874))
+    local v = step < 50 * (o.slow or 1) and 0 or math.max(readFloat(VY), readFloat(PLAYER + 0x1874))
     wr(PLAYER + 0x54, "<f", math.max(bottom, math.min(top, readFloat(PLAYER + 0x54) + v)))
   end
-  wr(VY, "<f", 0); wr(PLAYER + 0x1874, "<f", -40); wr(PLAYER + 0x19B0, "<f", 0)
+  wr(VY, "<f", 0); wr(PLAYER + 0x1874, "<f", -40); wr(PLAYER + 0x19B0, "<f", 0); wr(PLAYER + 0x1850, "<f", 0)
   wr(PLAYER + 0x50, "<f", 0); wr(PLAYER + 0x54, "<f", y); writes[PLAYER + 0x54] = nil
   if o.air then frame = function() y = y - 8; wr(PLAYER + 0x54, "<f", y) end end
   run(0.3); frame = nil; y = readFloat(PLAYER + 0x54)
   shot(S1, o.class or "uShellPlWe002", 0, 0, 0); wr(S1 + 0x1404, "<f", 100); list(13, { S1 }); run(0.15); near(readFloat(PLAYER + 0x54), y)
   local n, trace = 0, {}
   frame = function()
-    n = n + 1; step = n <= (o.stop or 19) and (({ 10, 25, 34, 41 })[n] or o.power and 60 or 50) or 0; wr(PLAYER + 0x19B0, "<f", step); move(); local now_y = readFloat(PLAYER + 0x54)      -- the game holds him at walls, then shows him
+    n = n + 1; step = n <= (o.stop or o.slow and 47 or 19) and (({ 10, 25, 34, 41 })[n] or o.power and 60 or 50) * (o.slow or 1) or 0; wr(PLAYER + 0x19B0, "<f", step); move(); local now_y = readFloat(PLAYER + 0x54)      -- the game holds him at walls, then shows him
     if n > 1 then
       local d = now_y - y; trace[#trace + 1] = d; low, high = math.min(low, d), math.max(high, d)
       if math.abs(d - last) > 1 then local w = d > last and 1 or -1; if way ~= 0 and w ~= way then turns = turns + 1 end; way = w end
@@ -426,7 +426,7 @@ local function dash(o)                               -- returns lowest and highe
     end
     x = x + step; wr(PLAYER + 0x50, "<f", x); if o.frame then o.frame(n) end             -- 860 in all, as in the game
   end
-  run(0.36); frame = nil; list(13, {}); run(0.05); assert(readFloat(VY) == 0 and readFloat(PLAYER + 0x1874) == -40 and falls_as_before(), "speed and fall limit have to be as before after the dash"); local after = readFloat(PLAYER + 0x54); run(0.3); near(readFloat(PLAYER + 0x54), after, 0.01)
+  run(o.slow and 0.8 or 0.36); frame = nil; list(13, {}); run(0.05); assert(readFloat(VY) == 0 and readFloat(PLAYER + 0x1874) == -40 and falls_as_before(), "speed and fall limit have to be as before after the dash"); assert(readFloat(PLAYER + 0x1850) == 0, "he has to stand upright after the dash"); local after = readFloat(PLAYER + 0x54); run(0.3); near(readFloat(PLAYER + 0x54), after, 0.01)
   assert(not writes[PLAYER + 0x54], "his height is never written: the walls of the game would not count")
   return low, high, turns, last, trace
 end
@@ -494,6 +494,23 @@ test("Pile Driver Swift: the dash is 1.6 times as fast, and the settings come ba
   list(13, { shot(S1, "uShellPlWe002", 0, 0, 0) }); run(0.05); near(select(2, set()), 80); near(select(3, set()), 96); near(set(), 14)
   run(0.1); near(select(2, set()), 80); list(13, {}); run(0.05); near(select(2, set()), 50); near(select(3, set()), 60)
   list(13, { shot(S1, "uShellPlWe002", 0, 0, 0) }); run(0.05); near(select(2, set()), 80); records[21].Active = false; near(select(2, set()), 50)
+end)
+test("Pile Driver Wave: the dash is slow and takes 2.5 times as long, so the way can be seen; the swings are the same", function()
+  for _, power in ipairs({ false, true }) do
+    pile_on("medium", "medium"); pile_settings(); local seen
+    local low, high, turns = dash({ slow = 0.6, power = power, frame = function(n) if n == 20 then seen = true; near(readFloat(SET + 0x18), 30); near(readFloat(SET + 0x1C), 36); near(readFloat(SET + 0x10), 35); near(readFloat(SET + 0x14), 40) end end })
+    assert(seen and low >= -0.5, low); near(high, 240, 15); assert(turns >= 3 and turns <= 5, turns)
+    near(readFloat(SET + 0x18), 50); near(readFloat(SET + 0x10), 14)
+  end
+end)
+test("Pile Driver Wave and Homing: Mega Man leans into his way, nose up when he climbs and down when he falls, at most 45 degrees", function()
+  local function lean(o) local up, down = 0, 0; o.frame = function() local v = readFloat(PLAYER + 0x1850); up, down = math.min(up, v), math.max(down, v) end; dash(o); return up, down end
+  pile_on("medium", "medium"); pile_settings()
+  local up, down = lean({ slow = 0.6 }); assert(up < -30 and up >= -45, up); assert(down > 30 and down <= 45, down)
+  up, down = lean({ slow = 0.6, ceiling = 20, stop = 9 }); assert(up > -35, "along a ceiling he is level: " .. up)
+  records[50].Active = false; until_roll("homing", 7); list(11, { enemy(E1, "uEm001", 900, 900, 9) }); up, down = lean({}); assert(up < -20 and down < 1, up .. " " .. down)
+  dash({ frame = function(n) if n == 9 then assert(readFloat(PLAYER + 0x1850) < -10); list(11, {}) elseif n == 13 then assert(readFloat(PLAYER + 0x1850) == 0, "the enemy is gone") end end })
+  list(11, {}); until_roll("swift", 7); up, down = lean({}); assert(up == 0 and down == 0)
 end)
 test("Pile Driver Rocket: slow first, then twice as fast, and it takes longer", function()
   start(5); until_roll("rocket", 7); pile_settings(); mem[PLAYER + 8] = 3; wr(PLAYER + 0x2E98, "<f", 1)
@@ -579,6 +596,18 @@ test("Thunder Meteor: the flash falls onto the enemy; Torch Meteor: the fires fa
   until_roll("meteor", 6); list(13, { shot(S4, "uShellPlWe006", 1, 0, 30) }); run(0.03); x, y = pos(S4); near(x, 800, 1); near(y, 510, 1)
   local fire = shot(S5, "uShellPlWe006_Sub", 30, -35, 0); wr(fire + 0x50, "<f", 800); wr(fire + 0x54, "<f", 500); list(14, { fire }); run(0.03)
   near(readFloat(fire + 0x1420), 0); near(readFloat(fire + 0x1424), -46.1, 0.1)
+end)
+test("Torch Meteor with Power Gear: the three streams of the game become columns left of, on and right of the enemy", function()
+  for _, way in ipairs({ 1, -1 }) do
+    start(5); until_roll("meteor", 6); list(11, { enemy(E1, "uEm001", 800 * way, 60, 9) }); list(13, { shot(S4, "uShellPlWe006", way, 0, 30) }); run(0.03)
+    local l = {}
+    for i, d in ipairs({ { 9, -45 }, { 30, -35 }, { 45, -10 } }) do
+      l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe006_Sub", d[1] * way, d[2], 0); wr(l[i] + 0x50, "<f", 800 * way); wr(l[i] + 0x54, "<f", 500)
+    end
+    list(14, l); run(0.1)                                      -- several ticks: moved only once
+    for i, a in ipairs(l) do local x, y = pos(a); near(x, (800 + (i - 2) * 250) * way, 1); near(y, 500, 1); near(readFloat(a + 0x1420), 0); assert(readFloat(a + 0x1424) < -40) end
+    list(13, {}); list(14, {}); run(0.1)
+  end
 end)
 test("Thunder Mine, Swift and Rocket work on the sparks, not on the flash", function()
   local f = thunder("mine"); wr(f + 0x1430, "<f", 50); list(13, { f, shot(S2, "uShellPlWe004_01", 1, 0, 30) }); run(0.5); near(readFloat(f + 0x1430), 50); near(readFloat(S2 + 0x1430), 3.6)

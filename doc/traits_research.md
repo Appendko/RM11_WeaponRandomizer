@@ -351,7 +351,7 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
 
 | Weapon | New traits | How |
 |---|---|---|
-| Pile Driver | Wave | size chosen in the table lines 51, 52 |
+| Pile Driver | Wave | size chosen in the table lines 51, 52; since the evening 0.6 times the speed, 2.5 times the time, see below |
 | Pile Driver | Homing | like Wave, but his speed up follows the height of the nearest enemy in front, at most 70 per frame |
 | Pile Driver | Swift, Rocket | speed and time of the dash in the weapon settings `[q+3608]`: `+18/+1C`, `+10/+14` (second: Power Gear), only during a dash |
 | Pile Driver | Giant | only the shockwave `uShellPlWe002_Bom`, 4 times. Growing stays out (user) |
@@ -381,3 +381,13 @@ Seen in the game (Block Man stage, 2027-01-01):
 - **Block Dropper Nova:** always all around, the blocks start in the air. 24 blocks, 96 with Power Gear. **Torch Meteor:** a column of fire, 12 (24) damage.
 - Mashing for 4.5 s each, up to 102 objects: no crash, at most 7 ms per tick. Rapid + Triple on Thunder is very bright (only as Legendary).
 - Not tested: bosses, water, ceilings lower than 450 over the enemy, pits under Pile Driver Homing.
+
+After the user had seen the clips (same day, tested in the game):
+- **Torch Meteor with Power Gear:** the game sends 9 fires in three streams, 78, 49 and 13 degrees down. Meteor had turned all of them into one column.
+  Now the steep stream starts 250 before the enemy and the flat one 250 behind it (`+50` of a `uShellPlWe006_Sub` can be written). Enemies left, on
+  and right of the target: 12 damage each. Without the gear still one column of 3.
+- **Pile Driver Wave was too short to see:** 0.43 s with the wind-up, now 0.83 s. Way 860 -> 1279 (Power Gear 1693), height 240 as before, swings 1.5 times as wide.
+- **Mega Man leans into his way** (Wave and Homing, at most 45 degrees): `+1850` is his nose-down angle in degrees. `1151E0` builds the rotation at `+60` in
+  every frame from `+1850/+1854/+1858` and sets only `+1854` (90 or -90, left or right) again. Writing `+60` itself is undone in every frame. The pile leans
+  with him. Upright again after the dash, at a wall, and when something stops the dash. The turning point is at his feet.
+- **Block Dropper Nova:** blocks more than 1500 over him end at once, else the next press waited 2.5 s for them (now 1.3 s).
