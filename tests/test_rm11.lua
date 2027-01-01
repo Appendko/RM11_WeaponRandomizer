@@ -43,10 +43,12 @@ function writeBytes(a, ...) for i, v in ipairs({ ... }) do mem[a + i - 1] = v en
 function getAddress() return GAME end
 local CAVE, assembled = 0x72000000, 0
 local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B] = "E800F7FFFF", [0x270C95] = "E8A6FAFFFF", [0x29D7DB] = "E850F0FFFF",
-  [0x270C6D] = "E88EEDFFFF", [0x270D27] = "E804D9FFFF", [0x270D38] = "E8F3D8FFFF", [0x26022E] = "E8FDE30000" }   -- the last three: charged Buster shots with Power Gear
+  [0x270C6D] = "E88EEDFFFF", [0x270C3B] = "E890E4FFFF", [0x270C77] = "E804F2FFFF", [0x270D27] = "E804D9FFFF", [0x270D38] = "E8F3D8FFFF", [0x26022E] = "E8FDE30000" }   -- the last three: charged Buster shots with Power Gear
 local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD },
   [0x247E37] = { 0x74, 0x31 }, [0x247E53] = { 0x74, 0x15 }, [0x247E5C] = { 0xC6, 0x87, 0x02, 0x38, 0x00, 0x00, 0x01 } }
 local FALL = { [0x2585C8] = { 0xF3, 0x0F, 0x11, 0x8B, 0x74, 0x18, 0x00, 0x00 }, [0x258667] = { 0x89, 0x83, 0x74, 0x18, 0x00, 0x00 } }      -- copies the fall limit in every frame
+local JUMPS = { [0x264D20] = { 0x74, 0x40 }, [0x26FF4A] = { 0x75, 0x0A }, [0x2700C2] = { 0x75, 0x08 } }   -- Pile Driver waits for the rebound; Thunder starts at the floor (two)
+local function jump(a) local b = JUMPS[a]; local x, y = mem[GAME + a], mem[GAME + a + 1]; return x == b[1] and y == b[2] and "game" or x == 0x90 and y == 0x90 and "out" or "bad" end
 local function falls_as_before()
   for a, b in pairs(FALL) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= v then return false end end end
   return true
@@ -170,8 +172,10 @@ local function new_game()
   for a, s in pairs(CALLS) do for i = 0, 4 do mem[GAME + a + i] = tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) end end
   list(9, { object(0x20000000, "uPl000") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
   mem[PLAYER + 0x2A10] = 1                           -- Mega Man can be controlled
+  wr(PLAYER + 0x1844, "<i4", 1)                      -- and looks to the right
   for a, b in pairs(RUSH) do writeBytes(GAME + a, table.unpack(b)) end
   for a, b in pairs(FALL) do writeBytes(GAME + a, table.unpack(b)) end
+  for a, b in pairs(JUMPS) do writeBytes(GAME + a, table.unpack(b)) end
   load_script()
 end
 local function start(seed)
@@ -465,11 +469,95 @@ test("Pile Driver Wave: Mega Man is not moved by the explosion, another weapon, 
   mem[PLAYER + 0x2A10] = 0; low, high = dash(); assert(low == 0 and high == 0); mem[PLAYER + 0x2A10] = 1
   records[50].Active = false; until_roll("heavy", 7); low, high = dash(); assert(low == 0 and high == 0)
 end)
-test("Pile Driver Wave is only in the test lines, not in the normal rolls, and the gear can be chosen", function()
+test("Pile Driver Wave comes in the normal rolls, the test line makes every roll one, and the gear can be chosen", function()
   pile_on("medium", "medium"); records[53].Active = true; run(0.3); assert(state().gear == "Power Gear"); records[53].Active = true; run(0.3); assert(state().gear == "Normal")
   run(30); assert(state().slot == 7 and state().trait == "wave")
   records[50].Active = false
-  for _ = 1, 3000 do run(1, 0.2); local st = state(); assert(not (st.slot == 7 and st.trait:find("wave")), st.trait) end
+  until_roll("heavy", 7); until_roll("wave", 7); local _, high = dash(); near(high, 240, 25)
+end)
+
+-- ---- the other traits on Pile Driver -----------------------------------------------------------------
+test("Pile Driver Homing: the dash climbs to an enemy above and in front, and comes down to one below", function()
+  start(5); until_roll("homing", 7); list(11, { enemy(E1, "uEm001", 900, 800, 9) })
+  local _, high, _, last = dash(); near(last, 300, 15); assert(high < 330, high)
+  list(11, { enemy(E1, "uEm001", 900, 100, 9) }); local low; low, high, _, last = dash({ air = true, floor = 1000 }); assert(last < -100 and high < 1, last)
+end)
+test("Pile Driver Homing without an enemy in front goes straight on", function()
+  start(5); until_roll("homing", 7); local low, high = dash(); assert(low == 0 and high == 0)
+  list(11, { enemy(E1, "uEm001", -700, 900, 9) }); low, high = dash(); assert(low == 0 and high == 0, high)
+end)
+local SET = 0x66000000
+local function pile_settings() zero(SET, 0x40); q(PLAYER + 0x35F0 + 24, SET); for o, v in pairs({ [0x10] = 14, [0x14] = 16, [0x18] = 50, [0x1C] = 60 }) do wr(SET + o, "<f", v) end end
+local function set() return readFloat(SET + 0x10), readFloat(SET + 0x18), readFloat(SET + 0x1C) end
+test("Pile Driver Swift: the dash is 1.6 times as fast, and the settings come back", function()
+  start(5); until_roll("swift", 7); pile_settings(); run(0.1); near(select(2, set()), 50)
+  list(13, { shot(S1, "uShellPlWe002", 0, 0, 0) }); run(0.05); near(select(2, set()), 80); near(select(3, set()), 96); near(set(), 14)
+  run(0.1); near(select(2, set()), 80); list(13, {}); run(0.05); near(select(2, set()), 50); near(select(3, set()), 60)
+  list(13, { shot(S1, "uShellPlWe002", 0, 0, 0) }); run(0.05); near(select(2, set()), 80); records[21].Active = false; near(select(2, set()), 50)
+end)
+test("Pile Driver Rocket: slow first, then twice as fast, and it takes longer", function()
+  start(5); until_roll("rocket", 7); pile_settings(); mem[PLAYER + 8] = 3; wr(PLAYER + 0x2E98, "<f", 1)
+  list(13, { shot(S1, "uShellPlWe002", 0, 0, 0) }); run(0.05); near(select(2, set()), 7.5); near(set(), 21)
+  wr(PLAYER + 0x2E98, "<f", 12); run(0.05); near(select(2, set()), 100); list(13, {}); run(0.05); near(select(2, set()), 50); near(set(), 14)
+end)
+test("Pile Driver: settings that are not the known ones are never changed", function()
+  start(5); until_roll("swift", 7); pile_settings(); wr(SET + 0x1C, "<f", 0); list(13, { shot(S1, "uShellPlWe002", 0, 0, 0) }); run(0.1); near(select(2, set()), 50)
+end)
+test("Pile Driver Giant: a huge shockwave, the pile itself stays as it is", function()
+  start(5); until_roll("giant", 7); local boom = shot(S2, "uShellPlWe002_Bom", 1, 0, 0); wr(boom + 0x1694, "<i4", 2); wr(boom + 0x1690, "<f", 100)
+  list(13, { shot(S1, "uShellPlWe002", 0, 0, 0), boom }); run(0.1)
+  near(readFloat(S1 + 0x70), 1); near(readFloat(boom + 0x70), 4); near(readFloat(boom + 0x1690), 400)
+end)
+test("Pile Driver Rapid: nothing waits for the rebound, and the game's own code comes back", function()
+  start(5); until_roll("rapid", 7); run(0.05); assert(jump(0x264D20) == "out"); until_roll("normal", 0); run(0.05); assert(jump(0x264D20) == "game")
+  until_roll("rapid", 7); run(0.05); assert(jump(0x264D20) == "out"); records[21].Active = false; assert(jump(0x264D20) == "game")
+end)
+
+-- ---- Scramble Thunder: the flash flies, the sparks start where it lands ----------------------------------
+local function sorted(l) local a = {}; for i, x in ipairs(l) do a[i] = math.floor(angle(x) + 0.5) % 360 end; table.sort(a); return table.concat(a, " ") end
+local function thunder(trait, air, left)
+  list(13, {}); list(11, {}); start(5); until_roll(trait, 4); run(0.1); wr(PLAYER + 0x1844, "<i4", left and -1 or 1)
+  if air then frame = function() writeFloat(PLAYER + 0x54, readFloat(PLAYER + 0x54) + 9) end; run(0.1) end
+  return shot(S1, "uShellPlWe004", 0, 1, 50)
+end
+test("Thunder: the flash starts over his head only for traits that need its way, and the game's own code comes back", function()
+  start(5); for _, t in ipairs({ "homing", "wave", "boomerang", "meteor", "triple", "gemini", "nova" }) do
+    until_roll(t, 4); run(0.05); assert(jump(0x26FF4A) == "out" and jump(0x2700C2) == "out", t)
+    until_roll("normal", 4); run(0.05); assert(jump(0x26FF4A) == "game" and jump(0x2700C2) == "game", t)
+  end
+  until_roll("nova", 0); run(0.05); assert(jump(0x26FF4A) == "game")
+  until_roll("nova", 4); run(0.05); records[21].Active = false; assert(jump(0x26FF4A) == "game" and jump(0x2700C2) == "game")
+end)
+test("Thunder Homing: the flash flies to the enemy at once, the sparks are left alone; without an enemy it goes down", function()
+  local f = thunder("homing"); list(11, { enemy(E1, "uEm001", 100, 900, 9) }); list(13, { f, shot(S2, "uShellPlWe004_01", 1, 0, 30) }); run(0.03)
+  near(angle(f), 90, 1); near(angle(S2), 0); near(readFloat(S2 + 0x1430), 30)
+  list(11, {}); list(13, {}); run(0.05); list(13, { shot(S3, "uShellPlWe004", 0, 1, 50) }); run(0.03); near(angle(S3), -90, 1)
+end)
+test("Thunder Wave: the flash swings forward, up first, to both sides", function()
+  local f = thunder("wave"); list(13, { f }); run(0.03); assert(angle(f) > 30 and angle(f) < 70, angle(f)); run(0.22); assert(angle(f) < -30, angle(f))
+  f = thunder("wave", false, true); list(13, { f }); run(0.03); assert(angle(f) > 110 and angle(f) < 150, angle(f))
+end)
+test("Thunder Boomerang: the flash comes back and then lands at Mega Man", function()
+  local f = thunder("boomerang"); list(13, { f }); wr(f + 0x50, "<f", 900); run(0.1); near(angle(f), 0, 1); run(0.7); near(math.abs(angle(f)), 180, 10)
+  wr(f + 0x50, "<f", 60); wr(f + 0x54, "<f", 110); run(0.05); near(angle(f), -90, 1)
+end)
+test("Thunder Triple and Gemini: the flashes go down next to each other", function()
+  thunder("triple"); list(13, { S1, shot(S2, "uShellPlWe004", 0, 1, 50), shot(S3, "uShellPlWe004", 0, 1, 50) }); run(0.05)
+  assert(sorted({ S1, S2, S3 }) == "220 270 320", sorted({ S1, S2, S3 }))
+  thunder("gemini"); list(13, { S1, shot(S2, "uShellPlWe004", 0, 1, 50) }); run(0.05); near(math.abs(readFloat(S1 + 0x50) - readFloat(S2 + 0x50)), 200, 1); near(angle(S1), -90, 1)
+end)
+test("Thunder Nova: the upper half from the ground, all around in the air, on both sides the same", function()
+  local function go(air, left) thunder("nova", air, left); local l = {}; for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe004", 0, 1, 50) end; list(13, l); run(0.05); frame = nil; return sorted(l) end
+  assert(go() == "0 36 72 108 144 180"); assert(go(false, true) == "0 36 72 108 144 180"); assert(go(true) == "0 60 120 180 240 300")
+end)
+test("Thunder Meteor: the flash falls onto the enemy; Torch Meteor: the fires fall straight down onto it", function()
+  local f = thunder("meteor"); list(11, { enemy(E1, "uEm001", 800, 60, 9) }); list(13, { f }); run(0.03); local x, y = pos(f); near(x, 800, 1); near(y, 510, 1); near(angle(f), -90, 1)
+  until_roll("meteor", 6); list(13, { shot(S4, "uShellPlWe006", 1, 0, 30) }); run(0.03); x, y = pos(S4); near(x, 800, 1); near(y, 510, 1)
+  local fire = shot(S5, "uShellPlWe006_Sub", 30, -35, 0); wr(fire + 0x50, "<f", 800); wr(fire + 0x54, "<f", 500); list(14, { fire }); run(0.03)
+  near(readFloat(fire + 0x1420), 0); near(readFloat(fire + 0x1424), -46.1, 0.1)
+end)
+test("Thunder Mine, Swift and Rocket work on the sparks, not on the flash", function()
+  local f = thunder("mine"); wr(f + 0x1430, "<f", 50); list(13, { f, shot(S2, "uShellPlWe004_01", 1, 0, 30) }); run(0.5); near(readFloat(f + 0x1430), 50); near(readFloat(S2 + 0x1430), 3.6)
 end)
 
 -- ---- weapon after a new life, Rush ----------------------------------------------------------------
@@ -546,9 +634,9 @@ test("a cancelled or bad seed is ignored", function()
 end)
 test("traits only appear on weapons where they work; about 30% of those rolls have none, 5% are Legendary", function()
   start(5); local with, without, seen, last = 0, 0, {}, nil; local both, pair_slots = 0, {}
-  local ok = { giant = "0123456", wild = "012356", swift = "0123456", homing = "012356", heavy = "012345678", rapid = "0123568",
-    wave = "012356", boomerang = "01256", grow = "0123456", triple = "02356", knockback = "012345678", rocket = "023456", mine = "01256",
-    meteor = "0235", gemini = "02356", nova = "0236" }
+  local ok = { giant = "01234567", wild = "012356", swift = "01234567", homing = "01234567", heavy = "012345678", rapid = "012345678",
+    wave = "01234567", boomerang = "012456", grow = "0123456", triple = "023456", knockback = "012345678", rocket = "0234567", mine = "012456",
+    meteor = "023456", gemini = "023456", nova = "0123456" }
   for _ = 1, 9000 do
     run(5, 0.5); local s = state(); local id = records[21].Description
     if s.trait:find("+", 1, true) then

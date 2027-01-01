@@ -343,24 +343,24 @@ local legendary_percent = 5          -- two traits at once, of different kinds
 local never_together = { ["wild+triple"] = true, ["wild+gemini"] = true, ["wild+nova"] = true,     -- the pattern is lost
                          ["rapid+nova"] = true }                                                   -- too many shots
 local traits = {
-  { id = "giant", name = "Giant", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "giant", name = "Giant", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true } },
   { id = "wild", name = "Wild", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "swift", name = "Swift", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "homing", name = "Homing", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "swift", name = "Swift", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true } },
+  { id = "homing", name = "Homing", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true } },
   { id = "heavy", name = "Heavy", kind = "heavy", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rapid", name = "Rapid", kind = "rapid", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true, [8] = true } },
-  { id = "wave", name = "Wave", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "boomerang", name = "Boomerang", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true, [6] = true } },
+  { id = "rapid", name = "Rapid", kind = "rapid", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
+  { id = "wave", name = "Wave", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true } },
+  { id = "boomerang", name = "Boomerang", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [4] = true, [5] = true, [6] = true } },
   { id = "grow", name = "Growing", kind = "size", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "triple", name = "Triple", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
+  { id = "triple", name = "Triple", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
   { id = "knockback", name = "Knockback", kind = "knockback", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true } },
-  { id = "rocket", name = "Rocket", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
-  { id = "mine", name = "Mine", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [5] = true, [6] = true } },
-  { id = "meteor", name = "Meteor", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [5] = true } },
-  { id = "gemini", name = "Gemini", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [5] = true, [6] = true } },
-  { id = "nova", name = "Nova", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [6] = true } },
+  { id = "rocket", name = "Rocket", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true } },
+  { id = "mine", name = "Mine", kind = "path", slots = { [0] = true, [1] = true, [2] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "meteor", name = "Meteor", kind = "path", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "gemini", name = "Gemini", kind = "count", slots = { [0] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
+  { id = "nova", name = "Nova", kind = "count", slots = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } },
 }
--- Wave on Pile Driver, only to try it (table lines 50 to 53), not in the normal rolls. The dash itself goes in waves: Mega Man swings
+-- Wave on Pile Driver (the table lines 50 to 53 choose its size). The dash itself goes in waves: Mega Man swings
 -- up and down. Without it a dash is 860 game units long (Power Gear 1130), always at the same height.
 local pile = {
   on = false, power = false,                               -- every roll is Pile Driver Wave; with Power Gear
@@ -368,6 +368,8 @@ local pile = {
   lengths = { { "short", 250 }, { "medium", 375 }, { "long", 750 } },                  -- way of one swing: 3, 2 or 1 in a dash
   height = 2, length = 2,                                  -- the chosen ones
   dash = nil,                                              -- the dash that is going on
+  boom = 4,                                                -- Giant: times the size of the shockwave; the pile itself stays as it is
+  climb = 70,                                              -- Homing: most game units up or down per frame (the dash: 50 forward)
 }
 local GIANT_SIZE   = 2.0
 local WILD_MIN, WILD_MAX = 8, 25     -- degrees, up or down
@@ -379,8 +381,7 @@ local HOMING_RANGE = 2000            -- game units
 local WAVE_ANGLE, WAVE_SPEED = 60, 2 -- degrees; swings per second
 local BACK_AFTER, BACK_TURN  = 0.35, 900             -- Boomerang: seconds; degrees per second
 local GROW_SPEED, GROW_MAX   = 2.5, 3                -- times its size per second; largest size
-local TRIPLE_ANGLE = { [0] = 12, [2] = 12, [3] = 12, [5] = 15, [6] = 12 }   -- degrees, per weapon slot
-local GEMINI_GAP   = 45                                     -- game units up and down
+local TRIPLE_ANGLE = { [0] = 12, [2] = 12, [3] = 12, [4] = 50, [5] = 15, [6] = 12 }   -- degrees, per weapon slot
 local NOVA_ANGLE, NOVA_GROUND = 60, 36                      -- degrees between shots: all around; upper half on the ground
 local EXTRA_SHOTS  = { triple = 2, gemini = 1, nova = 5 }
 local PUSH_WAY, PUSH_UP, PUSH_TIME = 1200, 350, 0.45   -- Knockback: game units away and up; seconds
@@ -596,6 +597,12 @@ local function rush_tick()
 end
 -- Chain Blast with Power Gear: a big bomb that is still there stops the next one. Taken out while Rapid is on.
 local BIG_BOMB_CODE = { { 0x26C2A4, { 0x0F, 0x84, 0x4F, 0xFE, 0xFF, 0xFF } } }
+-- Pile Driver: after the hit Mega Man flies back until that animation is over. With Rapid nothing waits for it.
+pile.rebound = { { 0x264D20, { 0x74, 0x40 } } }
+-- Scramble Thunder: a flash flies straight down (or up, when Mega Man aims up) and the sparks start where it lands. It starts right at the
+-- floor, so it would be gone before the script sees it. Without these two jumps it always starts over his head, like the one that goes up.
+local flash = { code = { { 0x26FF4A, { 0x75, 0x0A } }, { 0x2700C2, { 0x75, 0x08 } } }, on = false,
+                traits = { "homing", "wave", "boomerang", "meteor", "triple", "gemini", "nova" } }
 
 local function resolve_gear_base()
   -- Address Gear Type:  byte,  ["game.exe"+00B87A58] → 4B8, 0: SpeedGear, 1:PowerGear, 2:DoubleGear, 3:Normal
@@ -782,6 +789,8 @@ local TRIPLE_SITES = {               -- where the call is, what it calls, its by
   { 0x270D38, 0x26E630, { 0xE8, 0xF3, 0xD8, 0xFF, 0xFF } },   -- charged Buster with Power Gear: first shot
   { 0x26022E, 0x26E630, { 0xE8, 0xFD, 0xE3, 0x00, 0x00 } },   -- charged Buster with Power Gear: second shot
   { 0x270C4F, 0x26F4D0, { 0xE8, 0x7C, 0xE8, 0xFF, 0xFF } },   -- Acid Barrier: the shot
+  { 0x270C3B, 0x26F0D0, { 0xE8, 0x90, 0xE4, 0xFF, 0xFF } },   -- Block Dropper (all blocks of one press)
+  { 0x270C77, 0x26FE80, { 0xE8, 0x04, 0xF2, 0xFF, 0xFF } },   -- Scramble Thunder: the flash
   { 0x270C8B, 0x270390, { 0xE8, 0x00, 0xF7, 0xFF, 0xFF } },   -- Blazing Torch
   { 0x270C95, 0x270740, { 0xE8, 0xA6, 0xFA, 0xFF, 0xFF } },   -- Chain Blast
   { 0x270C6D, 0x26FA00, { 0xE8, 0x8E, 0xED, 0xFF, 0xFF } },   -- Bounce Ball (all balls of one press)
@@ -947,13 +956,16 @@ local function clock_tick()
 end
 
 -- ---- traits on live shots: only numbers inside the shot objects are changed ------------------------
--- Parts of an attack that stand still or are placed by the game: no traits of these kinds.
+-- Parts of an attack that stand still or are placed by the game: no traits of these kinds, or not these traits.
 local PART_WITHOUT = {
-  uShellPlWe002     = { path = true },                             -- Pile Driver: moves with Mega Man, see pile.tick
-  uShellPlWe002_Bom = { path = true },
-  uShellPlWe006    = { path = true },                              -- Torch: the first fireball; the fires of the dive take them
+  uShellPlWe002     = { path = true, size = true },                -- Pile Driver: moves with Mega Man, see pile.tick
+  uShellPlWe002_Bom = { path = true },                             -- its shockwave
+  uShellPlWe006    = { wild = true, swift = true, homing = true, wave = true, boomerang = true, rocket = true, mine = true },
+                                                                   -- Torch: the first fireball; the fires of the dive take them
   uShellPlWe007Bom = { path = true, count = true },                -- Chain Blast: explosion
-  uShellPlWe004    = { path = true, count = true },                -- Scramble Thunder: the flash that sends out the sparks
+  uShellPlWe004    = { swift = true, rocket = true, mine = true }, -- Scramble Thunder: the flash that sends out the sparks
+  uShellPlWe004_01 = { count = true, homing = true, wave = true, boomerang = true, meteor = true },      -- the sparks: lost without the ground
+  uShellPlWe004_02 = { count = true, homing = true, wave = true, boomerang = true, meteor = true },
   uShellPlWe001    = { path = true, count = true, size = true },   -- Acid Barrier itself
 }
 local kind_of = {}
@@ -962,7 +974,7 @@ local function part_traits(class, has)
   local without = PART_WITHOUT[class]
   if not without then return has end
   local out = {}
-  for id in pairs(has) do if not without[kind_of[id]] then out[id] = true end end
+  for id in pairs(has) do if not (without[kind_of[id]] or without[id]) then out[id] = true end end
   return out
 end
 
@@ -994,13 +1006,15 @@ local function watch_ground(now)
   ground.y = y
 end
 
+function pile.giant(class) return class == "uShellPlWe002_Bom" and pile.boom or GIANT_SIZE end       -- times its size
 local function make_giant(a, s, old)                    -- old: what was known at this address before
   local size = readFloat(a + 0x70)
   if not (old and old.giant == size) then               -- the same shot, its life was only set later: big already
-    for i = 0, 2 do poke(a, 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * GIANT_SIZE) end
+    for i = 0, 2 do poke(a, 0x70 + 4 * i, readFloat(a + 0x70 + 4 * i) * pile.giant(s.class)) end
   end
   s.giant = readFloat(a + 0x70)
 end
+
 
 local function picture_size(a)
   return { [0] = readFloat(a + 0x70), readFloat(a + 0x74), readFloat(a + 0x78) }
@@ -1107,6 +1121,18 @@ local function steer(a, enemies, seconds, speed, range)   -- returns the distanc
   local most   = math.rad(speed or HOMING_TURN) * seconds
   turn(a, dx, dy, math.max(-most, math.min(most, diff)))
   return best
+end
+
+-- The first way of a Thunder flash. Down (or up) like in the game for Triple and Gemini and for Homing without an enemy, else forward.
+function flash.aim(a, s, enemies)
+  local q = resolve_player_base()
+  if not q or not flash.on then return end
+  local up, ahead = readInteger(q + 0x35D0) == 1 and 1 or -1, readInteger(q + 0x1844) == 1 and 1 or -1
+  s.dx, s.dy = 0, up
+  if s.has.wave or s.has.boomerang or s.has.nova then s.dx, s.dy = ahead, 0 end
+  poke(a, 0x1420, s.dx); poke(a, 0x1424, s.dy)
+  if s.has.homing then steer(a, enemies, 1) end            -- at once, it may be very near to a wall
+  s.swing_way = s.dx &lt; 0 and -1 or 1
 end
 
 -- Traits that act on a hit: an enemy lost HP while a shot with such a trait was around. The script's own HP changes
@@ -1237,10 +1263,16 @@ local function restore_limits()
 end
 
 local big_bombs = false
+function flash.tick()
+  local on = false
+  for _, id in ipairs(flash.traits) do on = on or trait and weapon == 4 and trait.has[id] or false end
+  if on ~= flash.on then flash.on = on; no_jumps(flash.code, on) end
+end
 local function rapid_tick()
   local q = resolve_player_base()
   local on = trait and trait.has.rapid and true or false
-  if on ~= big_bombs then big_bombs = on; no_jumps(BIG_BOMB_CODE, on) end
+  if on ~= big_bombs then big_bombs = on; no_jumps(BIG_BOMB_CODE, on); no_jumps(pile.rebound, on) end
+  flash.tick()
   if not (q and on) then return restore_limits() end
   local number = weapon == 0 and 0 or readInteger(q + 0x3550 + 4 * weapon)
   if not number or number &gt; 8 then return end
@@ -1274,7 +1306,7 @@ local function spread_volley(now)
         s.angle = math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n)
         turn(a, s.dx, s.dy, s.angle)
       elseif v.trait == "gemini" and length &gt; 0 then
-        local gap, nx, ny = GEMINI_GAP * (2 * n - 1), -s.dy / length, s.dx / length
+        local gap, nx, ny = (v.slot == 4 and 100 or 45) * (2 * n - 1), -s.dy / length, s.dx / length
         s.x, s.y = readFloat(a + 0x50) + gap * nx, readFloat(a + 0x54) + gap * ny
         poke(a, 0x50, s.x); poke(a, 0x54, s.y)
       end
@@ -1360,6 +1392,10 @@ local function dive_tick(now, seconds, live, near_enemies)
           ball.wild = ball.wild or math.rad(WILD_MIN + (WILD_MAX - WILD_MIN) * math.random()) * (math.random(0, 1) * 2 - 1)
           angle = angle + ball.wild
         end
+        if s.has.meteor then                               -- straight down onto the enemy
+          local x, y = readFloat(a + 0x1420), readFloat(a + 0x1424)
+          poke(a, 0x1420, 0); poke(a, 0x1424, -math.sqrt(x * x + y * y))
+        end
         local x = readFloat(a + 0x1420)
         if s.ball.angle and x * s.ball.fx &lt; 0 then x = -x end        -- turned around, because the fan sent its fireball backwards
         if angle ~= 0 then turn(a, x, readFloat(a + 0x1424), angle) end
@@ -1374,11 +1410,11 @@ local function dive_tick(now, seconds, live, near_enemies)
   end
 end
 
--- The picture of an explosion (Chain Blast) is an effect of its own with a copy of the size: keep it the same.
+-- The picture of an explosion (Chain Blast, Pile Driver) is an effect of its own with a copy of the size: keep it the same.
 local function explosion_tick(live)
   local big = {}
   for a, s in pairs(live) do
-    if (s.has.giant or s.has.grow) and class_name(a) == "uShellPlWe007Bom" then big[a] = true end
+    if (s.has.giant or s.has.grow) and (class_name(a) == "uShellPlWe007Bom" or class_name(a) == "uShellPlWe002_Bom") then big[a] = true end
   end
   if not next(big) then return end
   for _, e in ipairs(objects(LIST_EFFECTS)) do
@@ -1407,10 +1443,48 @@ function pile.stop()                                       -- else he would fly 
   if d.fall then poke(d.q, 0x1874, d.fall) end
 end
 
-function pile.tick(live, now)
+-- Swift and Rocket: the speed of the dash (+18, with Power Gear +1C, game units per frame) and its time (+10, +14) are in the game's weapon
+-- settings. They are changed only while he dashes.
+function pile.settings(q, speed, time)
+  local param, set = q and read_pointer(q + 0x35F0 + 8 * 3), pile.set
+  if set and param ~= set.param then pile.set = nil; set = nil end           -- another stage: the old ones are gone
+  if not set then
+    if not param or speed == 1 and time == 1 then return end
+    set = { param = param, old = {} }
+    for _, o in ipairs({ 0x10, 0x14, 0x18, 0x1C }) do
+      local v = readFloat(param + o)
+      if not v or not (v &gt; 1 and v &lt; 300) then return end                    -- not the settings we know
+      set.old[o] = v
+    end
+    pile.set = set
+  end
+  for o, v in pairs(set.old) do writeFloat(param + o, v * (o &lt; 0x18 and time or speed)) end
+  if speed == 1 and time == 1 then pile.set = nil end
+end
+function pile.fast(live)
+  local q, has = resolve_player_base(), nil
+  for a, s in pairs(live) do if s.class == "uShellPlWe002" and alive(a) then has = s.all end end
+  if not has or not (has.swift or has.rocket) then return pile.settings(q, 1, 1) end
+  if has.swift then return pile.settings(q, SWIFT_SPEED, 1) end
+  local LONGER, SLOW_PART, SLOW, FAST = 1.5, 0.45, 0.15, 2                   -- Rocket: times its time; part of it that is slow; times its speed
+  local full  = pile.set and pile.set.old[readInteger(q + 0x2E9C) == 1 and 0x14 or 0x10] or 1
+  local going = readByte(q + 8) == 3 and readFloat(q + 0x2E98) &gt; full * LONGER * SLOW_PART
+  pile.settings(q, going and FAST or SLOW, LONGER)
+end
+
+function pile.target(x, y, way, enemies)                   -- Homing: the height of the nearest enemy in front of him
+  local best, height = HOMING_RANGE, nil
+  for _, e in ipairs(enemies) do
+    local d = math.sqrt((e.x - x) ^ 2 + (e.y - y) ^ 2)
+    if d &lt; best and (e.x - x) * way &gt; 0 then best, height = d, e.y end
+  end
+  return height
+end
+
+function pile.tick(live, now, near_enemies)
   local MOST = 200                                         -- tried in the game: he never went through a floor
   local q, shell = resolve_player_base(), nil
-  for a, s in pairs(live) do if s.class == "uShellPlWe002" and s.all.wave and alive(a) then shell = a end end
+  for a, s in pairs(live) do if s.class == "uShellPlWe002" and (s.all.wave or s.all.homing) and alive(a) then shell = a end end
   local d = pile.dash
   if d and (d.shell ~= shell or d.q ~= q) then pile.stop(); d = nil end
   if not (q and shell and in_control(q)) then return pile.stop() end
@@ -1418,7 +1492,7 @@ function pile.tick(live, now)
   if not d then
     local height = pile.heights[pile.height][2]
     if not height then height = pile.heights[1][2] + math.random() * (pile.heights[3][2] - pile.heights[1][2]) end
-    pile.dash = { shell = shell, q = q, x = x, y = y, all = 0, way = 0, moved_at = now, height = height,
+    pile.dash = { shell = shell, q = q, x = x, y = y, all = 0, way = 0, moved_at = now, height = height, homing = live[shell].all.homing,
                   ground = now - ground.since &gt; 0.06 }     -- his height did not change just before
     return
   end
@@ -1437,6 +1511,11 @@ function pile.tick(live, now)
     return finish()
   end
   object_vtable[q] = readQword(q)
+  local goal = d.homing and pile.target(x, y, readInteger(q + 0x1844) == 1 and 1 or -1, near_enemies())
+  if d.homing and not goal then                            -- nobody there (any more): straight on
+    if d.fall then d.speed = 0; poke(q, 0x1864, 0) end
+    return
+  end
   if not d.fall then
     d.fall = readFloat(q + 0x1874)
     no_jumps(pile.code, true)
@@ -1445,6 +1524,7 @@ function pile.tick(live, now)
   local frames = math.max(1, math.min(3, math.floor(moved / step + 0.5)))        -- since the last tick; the next one comes about as late
   local turn_  = (d.way + frames * step) / pile.lengths[pile.length][2] * 2 * math.pi
   local wave   = d.ground and d.height * (1 - math.cos(turn_)) / 2 or d.height / 2 * math.sin(turn_)
+  if goal then wave, MOST = goal - d.y, pile.climb end
   d.speed = math.max(-MOST, math.min(MOST, (d.y + wave - y) / frames))
   poke(q, 0x1864, d.speed)
 end
@@ -1467,6 +1547,7 @@ local function trait_tick()
         local all = not first and trait and slot == weapon and trait.has or {}
         s = { has = part_traits(class, all), all = all, slot = slot, class = class }
         start_shot(a, s, now, shots[a])
+        if class == "uShellPlWe004" then flash.aim(a, s, s.has.homing and near_enemies() or {}) end
         if slot == 6 then torch = s end
         if s.has.triple or s.has.gemini or s.has.nova then
           local id = s.has.triple and "triple" or s.has.gemini and "gemini" or "nova"
@@ -1484,6 +1565,7 @@ local function trait_tick()
           local camera = screen_camera()
           local top = camera and readFloat(camera + 0x54)
           s.x, s.y = tx, top and math.max(top + TOP, ty + LAST) or ty + METEOR_UP
+          if slot == 4 or slot == 6 then s.y = ty + METEOR_UP end      -- a flash lands on the first thing it meets, a fire does not fly far
           if class == "uShellPlWe003" then s.x = s.x + s.dy / math.sqrt(s.dx ^ 2 + s.dy ^ 2) * 300 end   -- its three balls side by side
           s.walls_at = ty + LAST - 10
           s.walls = readInteger(a + 0x1400) or 0   -- flags; 4: the shot reacts to walls (most vanish, Chain Blast sticks)
@@ -1504,18 +1586,19 @@ local function trait_tick()
         s.y = y
       end
       if s.speed and s.speed &gt; 0 then poke(a, 0x1430, s.speed) end   -- 0: the game speeds it up itself
-      if s.has.giant then grow_hit_area(a, s, GIANT_SIZE) end
+      if s.has.giant then grow_hit_area(a, s, pile.giant(s.class)) end
       if s.has.heavy or s.has.knockback then hit_has, hit_until = s.has, now + 0.1 end
       if s.has.grow then
         grow_shot(a, s, now)
       end
       if s.has.wave and not MOVE_SWING[slot] then
-        turn(a, s.dx, s.dy, math.rad(WAVE_ANGLE) * math.cos((now - s.born) * WAVE_SPEED * 2 * math.pi))
+        turn(a, s.dx, s.dy, math.rad(WAVE_ANGLE) * math.cos((now - s.born) * WAVE_SPEED * 2 * math.pi) * (s.swing_way or 1))
       elseif s.has.boomerang and now - s.born &gt; BACK_AFTER and not s.back then
         local q = resolve_player_base()
         if q then
           local home = { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 }   -- the height of the Buster
           s.back = steer(a, { home }, seconds, BACK_TURN, 1e6) &lt; 150                -- caught: flies on
+          if s.back and slot == 4 then poke(a, 0x1420, 0); poke(a, 0x1424, -1) end          -- a flash lands there
         end
       end
       if s.steer_until and now &lt; s.steer_until then steer(a, near_enemies(), seconds) end
@@ -1541,7 +1624,8 @@ local function trait_tick()
   end
   dive_tick(now, seconds, live, near_enemies)
   explosion_tick(live)
-  pile.tick(live, now)
+  pile.fast(live)
+  pile.tick(live, now, near_enemies)
   shots, shots_time = live, now
   watch_ground(now)
   spread_volley(now)
@@ -1622,7 +1706,8 @@ timer_setEnabled(shop_timer, true)
     shots       = {}
     pcall(restore_limits)
     triple_remove()
-    if big_bombs then big_bombs = false; no_jumps(BIG_BOMB_CODE, false) end
+    if big_bombs then big_bombs = false; no_jumps(BIG_BOMB_CODE, false); no_jumps(pile.rebound, false) end
+    if flash.on then flash.on = false; no_jumps(flash.code, false) end
     lock_charge = false
     local player = resolve_player_base()
     if player then writeByte(player + 0x35AC, 0) end
@@ -1700,6 +1785,7 @@ timer_setEnabled(shop_timer, true)
     shop_discount_addr = nil
     main_on = false
     pcall(pile.stop)
+    pcall(function() pile.settings(resolve_player_base(), 1, 1) end)
     timer_setEnabled(gauge_timer, false)
     timer_setEnabled(trait_timer, false)
     for _, item in ipairs(sub_items) do item.entry.Active = false end

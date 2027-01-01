@@ -349,3 +349,28 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
 - **An enemy on the ground can be passed over** (8 damage instead of 16 or 24 when he flies over it): that is the trait's price.
 - **Not tested:** pits, water, bosses, thin floors with the last version, long play.
 - **Timer, seen in the same turn:** it waits from death until he can move again, and while Beat carries him (also after the second drop).
+
+## More weapons for the traits (user's list, 2027-01-01): written, only tested offline, NOT seen in the game
+
+| Weapon | New traits | How |
+|---|---|---|
+| Pile Driver | Wave | size chosen in the table lines 51, 52 |
+| Pile Driver | Homing | like Wave, but his speed up follows the height of the nearest enemy in front, at most 70 per frame |
+| Pile Driver | Swift, Rocket | speed and time of the dash in the weapon settings `[q+3608]`: `+18/+1C`, `+10/+14` (second: Power Gear), only during a dash |
+| Pile Driver | Giant | only the shockwave `uShellPlWe002_Bom`, 4 times. Growing stays out (user) |
+| Pile Driver | Rapid | jump `264D20` out: the rebound (step 5 of the dash state) does not wait for its animation |
+| Scramble Thunder | Rapid | only the limit of 40 objects; the old test had raised it to 2. Nothing else found that stops a press |
+| Scramble Thunder | Homing, Wave, Boomerang, Meteor, Triple, Gemini, Nova | on the flash, see below |
+| Scramble Thunder | Mine | on the sparks |
+| Block Dropper, Bounce Ball | Nova | 24 blocks, 18 balls |
+| Blazing Torch | Meteor | starts 450 above the enemy, the fires fall straight down instead of at a slant |
+
+From the game's code:
+- **Thunder flash** (`uShellPlWe004`): flies with its direction `+1420/+1424` (0, -1; 0, +1 when he aims up, `[q+35D0]` = 1) and looks for walls on
+  its way. Where it lands it makes two sparks (`_01`); on a wall they go up and down. It starts 10 over the floor, or 200 when it goes up. The jumps at
+  `26FF4A` and `2700C2` choose that; they are out while one of these traits is on, so the flash always starts at 200.
+- **Player state:** function at `[q+13E8]`, step at byte `q+8`. Pile Driver: `264690`, steps 3 dash, 4 stuck, 5 rebound.
+- **Is he allowed to fire:** `26C410` (bits 24 and 18 of `+2F40`, cooldown, number of shots `26C090`).
+
+To see in the game: does a press in step 5 start a new dash, do the presses of Thunder come through, is the picture of the shockwave bigger, does
+the flash live long enough, are two or three flashes still too bright, do 24 blocks look good.
