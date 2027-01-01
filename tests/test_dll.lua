@@ -77,7 +77,7 @@ test("the shop places of the table: on and off have the same addresses and lengt
   same(n, 11); same(#off, 11)
 end)
 test("settings: defaults, comments, spaces, capitals, a file from another editor", function()
-  local s = CE.settings(nil); same(s.seed, ""); same(s.hotkey, "Ctrl+A"); same(s.sound, "1")
+  local s = CE.settings(nil); same(s.seed, ""); same(s.hotkey, "Ctrl+F8"); same(s.sound, "1")
   s = CE.settings("\xEF\xBB\xBFSeed = 123 ; my run\r\nAUTOCHARGE=0\r\n;Sound=0\r\nNonsense=4\r\nhotkey= Shift+F5 ")
   same(s.seed, "123"); same(s.autocharge, "0"); same(s.sound, "1"); same(s.hotkey, "Shift+F5"); same(s.nonsense, nil); same(s.autorestore, "1")
   f = io.open("dll/RM11Rnd.ini"); s = CE.settings(f:read("a")); f:close(); for k, v in pairs(CE.defaults) do same(s[k], v, k) end

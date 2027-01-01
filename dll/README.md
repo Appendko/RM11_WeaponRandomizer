@@ -7,7 +7,7 @@ Cheat Engine commands it uses. The table stays the only source of the script and
 shop, overlay, on/off, leaving a stage, closing the game while it is on. No crash. Not tried yet: bosses, dying, long play, Steam Deck,
 other PCs, the `.asi` way.
 
-**Known:** the game also sees the A of `Ctrl+A` (keyboard controls: opens the lab on the stage select, shoots in a stage).
+**Hotkey:** `Ctrl+F8`. In the test it was `Ctrl+A`, but the game also saw the A (opens the lab, shoots). That the game ignores `Ctrl+F8` is not tried yet.
 
 ## Files for a player
 Next to `game.exe`:
@@ -16,7 +16,7 @@ Next to `game.exe`:
 - `RM11Rnd\overlay\`: the overlay for OBS
 - `RM11Rnd\RM11Rnd.log` is written at every start: seed, errors, time per step
 
-`Ctrl + A` turns it on and off: one beep = on, two low beeps = off. Do not use it together with the Cheat Engine table; it checks
+`Ctrl + F8` turns it on and off: one beep = on, two low beeps = off. Do not use it together with the Cheat Engine table; it checks
 for that and then does nothing. The same seed gives the same run in both versions.
 
 ## Build and test

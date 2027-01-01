@@ -7,7 +7,7 @@
 #define SIZE 0xD08000
 #define CODE 0x9AF000
 static volatile int keys, front = 1, beep_on, beep_off;
-static SHORT WINAPI my_key(int k) { return keys && (k == 0x11 || k == 'A') ? (SHORT)0x8000 : 0; }
+static SHORT WINAPI my_key(int k) { return keys && (k == 0x11 || k == VK_F8) ? (SHORT)0x8000 : 0; }
 static DWORD WINAPI my_thread(HWND w, DWORD *p) { (void)w; *p = front ? GetCurrentProcessId() : 4; return 1; }
 static BOOL WINAPI my_beep(DWORD f, DWORD ms) { (void)ms; if (f > 600) beep_on++; else beep_off++; return TRUE; }
 static void swap(HMODULE m, const char *name, void *to) {
