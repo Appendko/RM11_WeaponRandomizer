@@ -331,14 +331,21 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
 - Seen with a ceiling and a platform above the enemy: Buster, Acid Barrier, Chain Blast, Bounce Ball. Power Gear and Triple, Giant, Homing, Rocket + Meteor:
   no errors. Fall time to an enemy in the middle: Buster about 0.3 s, Chain Blast about 1.2 s.
 
-## Wave on Pile Driver: the dash swings (2027-01-01, offline only, NOT tested in the game)
+## Wave on Pile Driver: the dash swings (2027-01-01, tested in the game)
 
-- **The plain dash**, from a recording of 2025-12-25 (from Rush Jet, 60 samples per second): the shot `uShellPlWe002` is there at once, Mega Man waits
-  about 0.15 s, then moves 50 game units per frame for about 860 units (0.27 s). `+54` (height) does not change. Player state `+8` goes from 1 to 3
-  a little after he starts to move. `+2A10` stays 1.
-- **Wave:** the script moves Mega Man's `+54` between the frames. The swing follows the way he dashed, not the time, so it stops with the dash
-  (wall, enemy). From the ground it only goes up; in the air half up, half down. When the game holds him back, the wave slides along that side.
-- **To try it:** table lines 50 to 53 (every roll Pile Driver + Wave; height 120 / 240 / 400 / random; swing 285 / 425 / 850 long; gear). It is not
-  in the normal rolls, so the same seed still gives the same run.
-- **Open, needs the game:** does the height stay written during the dash; walls, thin floors, ceilings, pits (up to 209 units per frame with big +
-  short, 150 at most per write); the end of the dash; the pile in an enemy; does the hit area follow; ground and air; Power Gear.
+- **The plain dash:** the shot `uShellPlWe002` is there at once, Mega Man waits 0.1 to 0.15 s, then his steps are 10, 25, 34, 41, 50, 50... units per
+  frame, 860 in all. Power Gear: 60 per frame, 1130 in all. The height (`+54`) does not change. `uShellPlWe002_Bom`: the explosion when it sticks.
+- **Wave:** the script writes only the speed up, `+1864`; the game moves him itself and stops him at ceilings and floors. The swing follows the way he
+  dashed, not the time. It has an effect only after the first 110 units or so. From the ground it goes up and back; in the air half up, half down.
+- **Did not work:** writing the height itself pushed him into ceilings.
+- **Fall limit:** `+1874` (-40 per frame) was too slow for the way down. The game copies it from its settings in every frame (`game.exe+2585C8` in
+  water, `+258667` else), so both places are off during such a dash (`pile.code`), and the limit, the speed and the code are put back at its end.
+- **To try it:** table lines 50 to 53 (every roll Pile Driver + Wave; height 120 / 240 / 400 / random; length 250 / 375 / 750; gear). It is not in the
+  normal rolls, so the same seed still gives the same run.
+- **Seen in the game, last version:** every height and length on the ground, most of them in the air, medium and big with Power Gear; a low
+  corridor (slides along the ceiling); walls and blocks (sticks, never inside); the pile sticks in an enemy and does the same damage as the plain one,
+  also an enemy 230 or 350 up that the plain dash misses; table off in mid-dash (all put back).
+- **Uneven:** with "short" the frames between two writes show: highest points 351 instead of 240, 109 instead of 120. "long" is the smoothest.
+- **An enemy on the ground can be passed over** (8 damage instead of 16 or 24 when he flies over it): that is the trait's price.
+- **Not tested:** pits, water, bosses, thin floors with the last version, long play.
+- **Timer, seen in the same turn:** it waits from death until he can move again, and while Beat carries him (also after the second drop).

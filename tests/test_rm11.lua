@@ -46,6 +46,11 @@ local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B]
   [0x270C6D] = "E88EEDFFFF", [0x270D27] = "E804D9FFFF", [0x270D38] = "E8F3D8FFFF", [0x26022E] = "E8FDE30000" }   -- the last three: charged Buster shots with Power Gear
 local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD },
   [0x247E37] = { 0x74, 0x31 }, [0x247E53] = { 0x74, 0x15 }, [0x247E5C] = { 0xC6, 0x87, 0x02, 0x38, 0x00, 0x00, 0x01 } }
+local FALL = { [0x2585C8] = { 0xF3, 0x0F, 0x11, 0x8B, 0x74, 0x18, 0x00, 0x00 }, [0x258667] = { 0x89, 0x83, 0x74, 0x18, 0x00, 0x00 } }      -- copies the fall limit in every frame
+local function falls_as_before()
+  for a, b in pairs(FALL) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= v then return false end end end
+  return true
+end
 local RUSH_LEAVES = { 0xC6, 0x87, 0x08, 0x00, 0x00, 0x00, 0x05 }   -- the old Rush: state 5, flies up
 local function calls_original()
   for a, s in pairs(CALLS) do for i = 0, 4 do if mem[GAME + a + i] ~= tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) then return false end end end
@@ -166,6 +171,7 @@ local function new_game()
   list(9, { object(0x20000000, "uPl000") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
   mem[PLAYER + 0x2A10] = 1                           -- Mega Man can be controlled
   for a, b in pairs(RUSH) do writeBytes(GAME + a, table.unpack(b)) end
+  for a, b in pairs(FALL) do writeBytes(GAME + a, table.unpack(b)) end
   load_script()
 end
 local function start(seed)
@@ -393,22 +399,31 @@ local function dash(o)                               -- returns lowest and highe
   o = o or {}
   local x, y, low, high, turns, last, way = 0, o.y or 500, 0, 0, 0, 0, 0
   local top, bottom = y + (o.ceiling or 1e9), y - (o.floor or 1e9)
-  local function put(ny) wr(PLAYER + 0x54, "<f", math.max(bottom, math.min(top, ny))) end
-  wr(PLAYER + 0x50, "<f", 0); wr(PLAYER + 0x54, "<f", y)
+  if not o.air then bottom = y end                    -- the ground
+  local VY = PLAYER + 0x1864                          -- his speed up, game units per frame; the game moves him and stops him at walls
+  local step = 0                                      -- how far he goes this frame; his speed up counts only at full speed, and the fall limit too
+  local function move()
+    if falls_as_before() then wr(PLAYER + 0x1874, "<f", -40) end
+    local v = step < 50 and 0 or math.max(readFloat(VY), readFloat(PLAYER + 0x1874))
+    wr(PLAYER + 0x54, "<f", math.max(bottom, math.min(top, readFloat(PLAYER + 0x54) + v)))
+  end
+  wr(VY, "<f", 0); wr(PLAYER + 0x1874, "<f", -40); wr(PLAYER + 0x19B0, "<f", 0)
+  wr(PLAYER + 0x50, "<f", 0); wr(PLAYER + 0x54, "<f", y); writes[PLAYER + 0x54] = nil
   if o.air then frame = function() y = y - 8; wr(PLAYER + 0x54, "<f", y) end end
   run(0.3); frame = nil; y = readFloat(PLAYER + 0x54)
   shot(S1, o.class or "uShellPlWe002", 0, 0, 0); wr(S1 + 0x1404, "<f", 100); list(13, { S1 }); run(0.15); near(readFloat(PLAYER + 0x54), y)
   local n, trace = 0, {}
   frame = function()
-    n = n + 1; put(readFloat(PLAYER + 0x54)); local now_y = readFloat(PLAYER + 0x54)      -- the game holds him at walls, then shows him
+    n = n + 1; step = n <= (o.stop or 19) and (({ 10, 25, 34, 41 })[n] or o.power and 60 or 50) or 0; wr(PLAYER + 0x19B0, "<f", step); move(); local now_y = readFloat(PLAYER + 0x54)      -- the game holds him at walls, then shows him
     if n > 1 then
       local d = now_y - y; trace[#trace + 1] = d; low, high = math.min(low, d), math.max(high, d)
       if math.abs(d - last) > 1 then local w = d > last and 1 or -1; if way ~= 0 and w ~= way then turns = turns + 1 end; way = w end
       last = d
     end
-    if n <= (o.stop or 17) then wr(PLAYER + 0x50, "<f", 50 * n) end
+    x = x + step; wr(PLAYER + 0x50, "<f", x); if o.frame then o.frame(n) end             -- 860 in all, as in the game
   end
-  run(0.33); frame = nil; list(13, {}); local after = readFloat(PLAYER + 0x54); run(0.3); near(readFloat(PLAYER + 0x54), after, 0.01)
+  run(0.36); frame = nil; list(13, {}); run(0.05); assert(readFloat(VY) == 0 and readFloat(PLAYER + 0x1874) == -40 and falls_as_before(), "speed and fall limit have to be as before after the dash"); local after = readFloat(PLAYER + 0x54); run(0.3); near(readFloat(PLAYER + 0x54), after, 0.01)
+  assert(not writes[PLAYER + 0x54], "his height is never written: the walls of the game would not count")
   return low, high, turns, last, trace
 end
 test("Pile Driver Wave from the ground: up and back to the ground, never below it", function()
@@ -421,13 +436,22 @@ test("Pile Driver Wave: the sizes can be changed while the game runs, big is hig
   pile_on("small", "short"); local _, h1, t1 = dash(); pile_on("big", "long"); local _, h2, t2 = dash()
   near(h1, 120, 20); near(h2, 400, 30); assert(t1 > t2, t1 .. " / " .. t2)
 end)
+test("Pile Driver Wave keeps its height when the table misses frames, and with Power Gear", function()
+  pile_on("medium", "long"); local _, h = dash({ power = true }); near(h, 240, 25)
+  for _, t in ipairs(timers) do if t.ms == 10 then t.ms = 30 end end        -- every second frame only
+  local low, high = dash(); near(high, 240, 40); assert(low >= -0.5, low)
+end)
+test("Pile Driver Wave: speed and fall limit are put back when the table is turned off in the middle of a dash", function()
+  pile_on("big", "short"); local off
+  dash({ frame = function(n) if n == 9 then assert(readFloat(PLAYER + 0x1874) < -40); records[21].Active = false; off = true end end }); assert(off)
+end)
 test("Pile Driver Wave: random takes one height for each dash", function()
   pile_on("random", "long"); local seen, most, least = {}, 0, 1e9
-  for _ = 1, 12 do local _, h = dash(); most, least = math.max(most, h), math.min(least, h); assert(h > 90 and h < 420, h) end
+  for _ = 1, 12 do local _, h = dash(); most, least = math.max(most, h), math.min(least, h); assert(h > 90 and h < 430, h) end
   assert(most - least > 50, most - least)
 end)
 test("Pile Driver Wave stops where the dash stops, at a wall or in an enemy", function()
-  pile_on("medium", "medium"); local _, _, _, _, trace = dash({ stop = 4 }); near(trace[#trace], trace[8], 0.01); assert(trace[#trace] > 50)
+  pile_on("medium", "medium"); local _, _, _, _, trace = dash({ stop = 7 }); near(trace[#trace], trace[10], 0.01); assert(trace[#trace] > 50)
 end)
 test("Pile Driver Wave slides along a ceiling and comes back to the ground", function()
   pile_on("big", "long"); local low, high, _, last = dash({ ceiling = 100, floor = 0 }); near(high, 100, 0.5); assert(low >= -0.5, low); assert(last < 60, last)
