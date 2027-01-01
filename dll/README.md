@@ -3,7 +3,11 @@
 The randomizer without Cheat Engine. `lua/rm11.lua` runs inside the game, in Lua 5.3; `rm11rnd.c` and `ce.lua` stand in for the
 Cheat Engine commands it uses. The table stays the only source of the script and of the shop places.
 
-**Status:** passes all offline tests and runs in a stand-in with the real game code. Not yet tried in the real game.
+**Status:** passes all offline tests, and ran in the real game for about 10 minutes on 2027-01-01 (Block Man's stage): rolls, traits,
+shop, overlay, on/off, leaving a stage, closing the game while it is on. No crash. Not tried yet: bosses, dying, long play, Steam Deck,
+other PCs, the `.asi` way.
+
+**Known:** the game also sees the A of `Ctrl+A` (keyboard controls: opens the lab on the stage select, shoots in a stage).
 
 ## Files for a player
 Next to `game.exe`:
