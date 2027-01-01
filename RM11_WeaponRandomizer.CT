@@ -1706,6 +1706,10 @@ timer_setEnabled(shop_timer, true)
   -- The main line (status_entry) turns its three sub items on and off. A sub item the player unticks stays off at the next start.
   local autocharge_before = nil                          -- the chip as the player had it
   local sub_items = { { entry = autocharge_normal_entry, want = true }, { entry = restore_entry, want = true }, { entry = random_entry, want = true } }
+  local function wanted(item)                            -- the DLL has a settings file instead of boxes to tick (RM11_OFF, see dll/ce.lua)
+    if RM11_OFF then return not RM11_OFF[item.entry.ID] end
+    return item.want
+  end
 
   local SEED_HELP = "Run seed (tick to type one)"
   seed_entry.OnActivate = function(memrec, before)
@@ -1806,7 +1810,7 @@ timer_setEnabled(shop_timer, true)
     main_on = true
     status_entry.Description = '"' .. VERSION .. ' -- randomizer off, the rest is on --"'
     for _, item in ipairs(sub_items) do
-      if item.want then item.entry.Active = true end
+      if wanted(item) then item.entry.Active = true end
     end
   end
 

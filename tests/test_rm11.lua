@@ -67,6 +67,51 @@ function autoAssemble(s)
   for i = 0, 3 do mem[CAVE + i] = 0 end
   return true
 end
+-- The same tests for the DLL version (tests/run_dll.sh): real memory, and the commands, timers, lines and assembler of the DLL.
+local HOST, CE, host_memory = RM11_HOST, nil, nil
+if HOST then
+  CE = dofile("dll/ce.lua")
+  local pages = {}
+  function host_memory()
+    for p in pairs(pages) do HOST.unmap(p * 4096) end
+    pages = {}
+    return setmetatable({}, {
+      __index = function(_, a) return pages[a // 4096] and HOST.readByte(a) or nil end,
+      __newindex = function(_, a, v)
+        if not pages[a // 4096] then assert(HOST.map(a), string.format("no memory at %X", a)); pages[a // 4096] = true end
+        HOST.writeByte(a, v)
+      end })
+  end
+  mem = host_memory()
+  local function reading()
+    if script_running and delete_at then
+      delete_at = delete_at - 1
+      if delete_at == 0 then delete_at = nil; gone.now = true; gone.reuse() end
+    end
+  end
+  for _, n in ipairs({ "readByte", "readSmallInteger", "readInteger", "readQword", "readFloat" }) do
+    _G[n] = function(a, ...) reading(); return HOST[n](a, ...) end
+  end
+  readBytes, readString = HOST.readBytes, HOST.readString
+  for _, n in ipairs({ "writeByte", "writeSmallInteger", "writeInteger", "writeFloat" }) do
+    _G[n] = function(a, v)
+      if script_running then
+        if gone and gone.now and a >= gone.a and a < gone.a + 0x2960 then stray = stray or string.format("+%X", a - gone.a) end
+        writes[a] = (writes[a] or 0) + 1
+      elseif not mem[a] then mem[a] = 0 end
+      assert(HOST[n](a, v), string.format("%s to unmapped memory %X", n, a))
+    end
+  end
+  local fake_write = writeBytes
+  function writeBytes(a, ...) if script_running then assert(HOST.writeBytes(a, ...)) else fake_write(a, ...) end end
+  function getAddressSafe(n) return assembled > 0 and CE.symbols[n] or nil end
+  function autoAssemble(s)
+    assembled = assembled + 1
+    local ok, why = CE.auto_assemble(s, GAME, HOST.writeBytes)
+    if ok then CAVE = CE.symbols.rm11_triple_on; mem[CAVE] = 0 else error(why) end
+    return ok
+  end
+end
 function AOBScanModuleUnique() return nil end
 function getCEVersion() return 7.7 end
 function getAutoAttachList() return { add = function() end } end
@@ -85,13 +130,19 @@ function createTimer() local t = { on = true, ms = 1000, due = now + 1 }; timers
 function timer_onTimer(t, f) t.f = f end
 function timer_setInterval(t, ms) t.ms = ms; t.due = now + ms / 1000 end
 function timer_setEnabled(t, on) if on and not t.on then t.due = now + t.ms / 1000 end; t.on = on end
+if HOST then
+  function createTimer() local t = CE.new_timer(now); timers[#timers + 1] = t; return t end
+  function timer_setInterval(t, ms) CE.set_interval(t, ms, now) end
+  function timer_setEnabled(t, on) CE.set_enabled(t, on, now) end
+end
 local frame                                          -- what the game does each frame
 local function run(sec, step)
   local stop = now + sec
   while now < stop do
     now = now + (step or 1 / 60)
     if frame then frame() end
-    for _, t in ipairs(timers) do
+    if HOST then CE.run_due(timers, now, function(f) script_running = true; f(); script_running = false end) end
+    for _, t in ipairs(HOST and {} or timers) do
       if t.on and t.f and now >= t.due then
         t.due = now + t.ms / 1000; script_running = true; t.f(); script_running = false
       end
@@ -111,6 +162,12 @@ local function rec(id)
       if not h or h(t, true) then v.Active = x; if h then h(t, false) end end   -- the first call can say no
       script_running = outer
     end })
+end
+if HOST then
+  function rec(id)                                     -- what the line does runs as the script
+    local r = CE.new_record(id)
+    return setmetatable({}, { __index = r, __newindex = function(_, k, x) local outer = script_running; script_running = true; r[k] = x; script_running = outer end })
+  end
 end
 local records = {}
 function getAddressList()
@@ -162,12 +219,13 @@ local function load_script()
   assert(load(code, "@lua/rm11.lua"))()
 end
 local function new_game()
-  mem, writes, timers, records, frame, typed, FORCE = {}, {}, {}, {}, nil, nil, nil
+  mem, writes, timers, records, frame, typed, FORCE = HOST and host_memory() or {}, {}, {}, {}, nil, nil, nil
   delete_at, gone, stray = nil, nil, nil
   now = 1000.0
   vtables, nclass = {}, 0
   for _, p in ipairs({ { 0xC3EFA8, MGR }, { 0xB87A58, GEAR }, { 0xC3F710, INV }, { 0xB87690, SCENE } }) do q(GAME + p[1], p[2]) end
   zero(MGR, 0x500); zero(PLAYER, 0x3800); zero(GEAR, 0x500); zero(INV + 0x3A00, 0x300); zero(SCENE, 0x60)
+  zero(INV + 0x388C, 4); wr(INV + 0x388C, "<i4", 2)    -- difficulty: normal
   assembled = 0; 
   for a, s in pairs(CALLS) do for i = 0, 4 do mem[GAME + a + i] = tonumber(s:sub(2 * i + 1, 2 * i + 2), 16) end end
   list(9, { object(0x20000000, "uPl000") }); wr(PLAYER + 0x183C, "<i4", 28); mem[GEAR + 0x4B8] = 3
@@ -277,6 +335,15 @@ test("a new roll does not turn on Power Gear while Mega Man is dead", function()
   start(1); run(0.1); wr(PLAYER + 0x183C, "<i4", 0); run(0.2)
   frame = function() assert(mem[GEAR + 0x4B8] ~= 1, "Power Gear on a dead player") end
   run(200)
+end)
+
+test("the settings of the DLL: what is switched off there stays off, and comes back when it is switched on again", function()
+  for _, id in ipairs({ 42, 47, 49 }) do
+    RM11_OFF = { [id] = true }; records[21].Active = true
+    for _, i in ipairs({ 42, 47, 49 }) do assert(records[i].Active == (i ~= id), id .. ": " .. i) end
+    records[21].Active = false; RM11_OFF = {}; records[21].Active = true; assert(records[id].Active, id); records[21].Active = false
+  end
+  RM11_OFF = nil
 end)
 
 -- ---- rolls and seed ----------------------------------------------------------------------------
