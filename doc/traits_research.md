@@ -124,19 +124,16 @@ Which trait is on which weapon: table in the README. No Lua errors, no weapon ja
 | Drain, Poison | all | not wanted for now / nothing on the screen shows it |
 | Freeze | all | works (1.5 s), but the enemy just looks normal |
 | Orbit | all | Acid Barrier already does this |
-| Everything about path, speed, size | Pile Driver, Tundra Storm | they move with Mega Man; the picture ignores size and direction (seen twice) |
+| Everything about path, speed, size | Tundra Storm | it moves with Mega Man; the picture ignores size and direction (seen twice) |
+| Growing | Pile Driver | only Giant (user, 2027-01-01) |
+| Wild, Boomerang, Mine, Meteor | Pile Driver | the dash is Mega Man himself |
 | Triple, Gemini, Nova | Pile Driver, Tundra Storm | all would sit on the same spot (from the code, not tried) |
 | Triple | Block Dropper | works as three rows, but looks like the Power Gear version |
 | Gemini | Block Dropper | the second set hides behind the first |
-| Nova | Block Dropper, Bounce Ball | not tried: too many objects (24 blocks, 18 balls) |
-| Triple, Gemini | Scramble Thunder | one bright blur, sparks jam against each other |
-| Wild, Wave, Homing, Boomerang | Scramble Thunder | sparks die when turned; when moved they lose the ground and stop, Homing missed |
-| Meteor | Blazing Torch | the fire dives at a slant and misses |
+| Wild | Scramble Thunder | sparks die when turned (the other path traits work on the flash instead) |
 | Boomerang | Chain Blast | too slow, sinks and sticks to the floor |
 | Mine | Chain Blast | the bomb is already that slow |
-| Mine, Nova, Meteor | Scramble Thunder | not tried: sparks need the ground |
 | Rocket, Meteor | Block Dropper | blocks already speed up and fall from above |
-| Rapid | Scramble Thunder, Pile Driver | no extra shots (measured): the weapon waits for its own animation |
 
 A real boss and leaving a stage with Rapid on: see the last section.
 
@@ -340,8 +337,8 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
 - **Did not work:** writing the height itself pushed him into ceilings.
 - **Fall limit:** `+1874` (-40 per frame) was too slow for the way down. The game copies it from its settings in every frame (`game.exe+2585C8` in
   water, `+258667` else), so both places are off during such a dash (`pile.code`), and the limit, the speed and the code are put back at its end.
-- **To try it:** table lines 50 to 53 (every roll Pile Driver + Wave; height 120 / 240 / 400 / random; length 250 / 375 / 750; gear). It is not in the
-  normal rolls, so the same seed still gives the same run.
+- **To try it:** table lines 50 to 53 (every roll Pile Driver + Wave; height 120 / 240 / 400 / random; length 250 / 375 / 750; gear). Since the same day also in the
+  normal rolls.
 - **Seen in the game, last version:** every height and length on the ground, most of them in the air, medium and big with Power Gear; a low
   corridor (slides along the ceiling); walls and blocks (sticks, never inside); the pile sticks in an enemy and does the same damage as the plain one,
   also an enemy 230 or 350 up that the plain dash misses; table off in mid-dash (all put back).
@@ -350,7 +347,7 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
 - **Not tested:** pits, water, bosses, thin floors with the last version, long play.
 - **Timer, seen in the same turn:** it waits from death until he can move again, and while Beat carries him (also after the second drop).
 
-## More weapons for the traits (user's list, 2027-01-01): written, only tested offline, NOT seen in the game
+## More weapons for the traits (user's list, 2027-01-01): tested in the game the same day
 
 | Weapon | New traits | How |
 |---|---|---|
@@ -359,7 +356,7 @@ All with real Buster shots; no script errors, no crash. The last blow on Wily hi
 | Pile Driver | Swift, Rocket | speed and time of the dash in the weapon settings `[q+3608]`: `+18/+1C`, `+10/+14` (second: Power Gear), only during a dash |
 | Pile Driver | Giant | only the shockwave `uShellPlWe002_Bom`, 4 times. Growing stays out (user) |
 | Pile Driver | Rapid | jump `264D20` out: the rebound (step 5 of the dash state) does not wait for its animation |
-| Scramble Thunder | Rapid | only the limit of 40 objects; the old test had raised it to 2. Nothing else found that stops a press |
+| Scramble Thunder | Rapid | limit of 40 objects, and the jump `26C3B9` out while he holds the pose (`265670`) |
 | Scramble Thunder | Homing, Wave, Boomerang, Meteor, Triple, Gemini, Nova | on the flash, see below |
 | Scramble Thunder | Mine | on the sparks |
 | Block Dropper, Bounce Ball | Nova | 24 blocks, 18 balls |
@@ -372,5 +369,15 @@ From the game's code:
 - **Player state:** function at `[q+13E8]`, step at byte `q+8`. Pile Driver: `264690`, steps 3 dash, 4 stuck, 5 rebound.
 - **Is he allowed to fire:** `26C410` (bits 24 and 18 of `+2F40`, cooldown, number of shots `26C090`).
 
-To see in the game: does a press in step 5 start a new dash, do the presses of Thunder come through, is the picture of the shockwave bigger, does
-the flash live long enough, are two or three flashes still too bright, do 24 blocks look good.
+- **Is a press taken:** `26C380` also asks the animation (`+6A0`, bits 10 and 11, read by `2665C0`). In the Thunder pose they are off for 0.6 s. That,
+  not the object limit, was why Rapid gave no extra shots. On Pile Driver the same change would restart the dash before it starts, so it is not used.
+
+Seen in the game (Block Man stage, 2027-01-01):
+- **Thunder:** Rapid 1 shot per press at 10 presses a second (before: one per 0.6 s). Homing, Meteor hit. Gemini first moved the second flash 100 to
+  the side: beside a wall it was inside the wall and fell through the floor, now both fly apart. Boomerang turned down into the floor, now over the top.
+  The pose holds Mega Man still in the air, so Nova took him for standing; `flash.air` remembers how it was before the pose.
+- **Pile Driver:** way 860 -> 1310 with Swift, 1392 with Rocket. Rebound 0.35 s -> 0.03 s with Rapid. Homing: the pile, 110 over his feet, goes to the
+  enemy's height; 16 damage low and 250 up, 8 damage at 450 up (barely in reach, he can touch the enemy there). Nobody in front: straight on.
+- **Block Dropper Nova:** always all around, the blocks start in the air. 24 blocks, 96 with Power Gear. **Torch Meteor:** a column of fire, 12 (24) damage.
+- Mashing for 4.5 s each, up to 102 objects: no crash, at most 7 ms per tick. Rapid + Triple on Thunder is very bright (only as Legendary).
+- Not tested: bosses, water, ceilings lower than 450 over the enemy, pits under Pile Driver Homing.

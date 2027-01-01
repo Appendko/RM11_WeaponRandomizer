@@ -1,5 +1,5 @@
 -- Offline test of lua/rm11.lua with a fake Cheat Engine and fake game memory. No game needed.
--- Run from the repo root:  lua tests/test_rm11.lua        (or one part of it: lua tests/test_rm11.lua 1/4)
+-- Run from the repo root:  lua tests/test_rm11.lua        (or one part of it: lua tests/test_rm11.lua 1/4, or by name: ... "Thunder")
 local GAME = 0x140000000
 local mem, now = {}, 1000.0
 os.clock = function() return now end
@@ -47,7 +47,7 @@ local CALLS = { [0x270D42] = "E829DEFFFF", [0x270C4F] = "E87CE8FFFF", [0x270C8B]
 local RUSH = { [0x26B873] = { 0x0F, 0x85, 0x20, 0x01, 0x00, 0x00 }, [0x24AFAE] = { 0x75, 0x3B }, [0x24AF0C] = { 0x75, 0xDD },
   [0x247E37] = { 0x74, 0x31 }, [0x247E53] = { 0x74, 0x15 }, [0x247E5C] = { 0xC6, 0x87, 0x02, 0x38, 0x00, 0x00, 0x01 } }
 local FALL = { [0x2585C8] = { 0xF3, 0x0F, 0x11, 0x8B, 0x74, 0x18, 0x00, 0x00 }, [0x258667] = { 0x89, 0x83, 0x74, 0x18, 0x00, 0x00 } }      -- copies the fall limit in every frame
-local JUMPS = { [0x264D20] = { 0x74, 0x40 }, [0x26FF4A] = { 0x75, 0x0A }, [0x2700C2] = { 0x75, 0x08 } }   -- Pile Driver waits for the rebound; Thunder starts at the floor (two)
+local JUMPS = { [0x264D20] = { 0x74, 0x40 }, [0x26C3B9] = { 0x74, 0xD7 }, [0x26FF4A] = { 0x75, 0x0A }, [0x2700C2] = { 0x75, 0x08 } }   -- Pile Driver waits for the rebound; Thunder starts at the floor (two)
 local function jump(a) local b = JUMPS[a]; local x, y = mem[GAME + a], mem[GAME + a + 1]; return x == b[1] and y == b[2] and "game" or x == 0x90 and y == 0x90 and "out" or "bad" end
 local function falls_as_before()
   for a, b in pairs(FALL) do for i, v in ipairs(b) do if mem[GAME + a + i - 1] ~= v then return false end end end
@@ -478,7 +478,7 @@ end)
 
 -- ---- the other traits on Pile Driver -----------------------------------------------------------------
 test("Pile Driver Homing: the dash climbs to an enemy above and in front, and comes down to one below", function()
-  start(5); until_roll("homing", 7); list(11, { enemy(E1, "uEm001", 900, 800, 9) })
+  start(5); until_roll("homing", 7); list(11, { enemy(E1, "uEm001", 900, 910, 9) })                -- the pile is 110 over his feet
   local _, high, _, last = dash(); near(last, 300, 15); assert(high < 330, high)
   list(11, { enemy(E1, "uEm001", 900, 100, 9) }); local low; low, high, _, last = dash({ air = true, floor = 1000 }); assert(last < -100 and high < 1, last)
 end)
@@ -515,6 +515,13 @@ end)
 
 -- ---- Scramble Thunder: the flash flies, the sparks start where it lands ----------------------------------
 local function sorted(l) local a = {}; for i, x in ipairs(l) do a[i] = math.floor(angle(x) + 0.5) % 360 end; table.sort(a); return table.concat(a, " ") end
+local function pose(f) q(PLAYER + 0x13E8, f == 0 and 0 or GAME + f) end
+test("Thunder Rapid: presses count during the pose, but not while he does something else", function()
+  start(5); until_roll("rapid", 4); run(0.05); assert(jump(0x26C3B9) == "game"); pose(0x265670); run(0.05); assert(jump(0x26C3B9) == "out")
+  pose(0x80CAC); run(0.05); assert(jump(0x26C3B9) == "game"); pose(0x265670); until_roll("normal", 4); run(0.05); assert(jump(0x26C3B9) == "game")
+  until_roll("rapid", 7); run(0.05); assert(jump(0x26C3B9) == "game")
+  until_roll("rapid", 4); run(0.05); assert(jump(0x26C3B9) == "out"); records[21].Active = false; assert(jump(0x26C3B9) == "game")
+end)
 local function thunder(trait, air, left)
   list(13, {}); list(11, {}); start(5); until_roll(trait, 4); run(0.1); wr(PLAYER + 0x1844, "<i4", left and -1 or 1)
   if air then frame = function() writeFloat(PLAYER + 0x54, readFloat(PLAYER + 0x54) + 9) end; run(0.1) end
@@ -538,17 +545,29 @@ test("Thunder Wave: the flash swings forward, up first, to both sides", function
   f = thunder("wave", false, true); list(13, { f }); run(0.03); assert(angle(f) > 110 and angle(f) < 150, angle(f))
 end)
 test("Thunder Boomerang: the flash comes back and then lands at Mega Man", function()
-  local f = thunder("boomerang"); list(13, { f }); wr(f + 0x50, "<f", 900); run(0.1); near(angle(f), 0, 1); run(0.7); near(math.abs(angle(f)), 180, 10)
+  local f = thunder("boomerang"); list(13, { f }); wr(f + 0x50, "<f", 900); wr(f + 0x54, "<f", 260); run(0.1); near(angle(f), 0, 1)
+  for _ = 1, 20 do run(0.02); assert(angle(f) >= -0.01 or angle(f) < -150, "it turns over the top, below is the floor: " .. angle(f)) end
+  run(0.3); near(math.abs(angle(f)), 180, 10)
   wr(f + 0x50, "<f", 60); wr(f + 0x54, "<f", 110); run(0.05); near(angle(f), -90, 1)
 end)
 test("Thunder Triple and Gemini: the flashes go down next to each other", function()
   thunder("triple"); list(13, { S1, shot(S2, "uShellPlWe004", 0, 1, 50), shot(S3, "uShellPlWe004", 0, 1, 50) }); run(0.05)
   assert(sorted({ S1, S2, S3 }) == "220 270 320", sorted({ S1, S2, S3 }))
-  thunder("gemini"); list(13, { S1, shot(S2, "uShellPlWe004", 0, 1, 50) }); run(0.05); near(math.abs(readFloat(S1 + 0x50) - readFloat(S2 + 0x50)), 200, 1); near(angle(S1), -90, 1)
+  thunder("gemini"); list(13, { S1, shot(S2, "uShellPlWe004", 0, 1, 50) }); run(0.05)
+  near(readFloat(S1 + 0x50), 100); near(readFloat(S2 + 0x50), 100)                        -- never put into a wall beside him: they fly there
+  assert(sorted({ S1, S2 }) == "225 315", sorted({ S1, S2 }))
+  wr(S1 + 0x50, "<f", readFloat(S1 + 0x1420) > 0 and 205 or -5); wr(S2 + 0x50, "<f", 150); run(0.03); near(angle(S1), -90, 1); assert(math.abs(math.cos(math.rad(angle(S2)))) > 0.5)
 end)
 test("Thunder Nova: the upper half from the ground, all around in the air, on both sides the same", function()
   local function go(air, left) thunder("nova", air, left); local l = {}; for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe004", 0, 1, 50) end; list(13, l); run(0.05); frame = nil; return sorted(l) end
   assert(go() == "0 36 72 108 144 180"); assert(go(false, true) == "0 36 72 108 144 180"); assert(go(true) == "0 60 120 180 240 300")
+  thunder("nova", true); frame = nil; pose(0x265670); run(0.15); local l = {}                 -- the pose holds him still in the air
+  for i = 1, 6 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe004", 0, 1, 50) end; list(13, l); run(0.05); assert(sorted(l) == "0 60 120 180 240 300", sorted(l)); pose(0)
+end)
+test("Block Dropper Nova: the blocks start in the air, so they go all around also when he stands", function()
+  start(5); until_roll("nova", 1); run(0.2); local l = {}; for i = 1, 24 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe000", 0, -1, 0) end; list(13, l); run(0.05)
+  local n = {}; for _, a in ipairs(l) do local d = math.floor(angle(a) + 0.5) % 360; n[d] = (n[d] or 0) + 1 end
+  for d = 30, 330, 60 do assert(n[d] == 4, d) end
 end)
 test("Thunder Meteor: the flash falls onto the enemy; Torch Meteor: the fires fall straight down onto it", function()
   local f = thunder("meteor"); list(11, { enemy(E1, "uEm001", 800, 60, 9) }); list(13, { f }); run(0.03); local x, y = pos(f); near(x, 800, 1); near(y, 510, 1); near(angle(f), -90, 1)
@@ -1284,8 +1303,9 @@ for _, t in ipairs({ { "giant", 0 }, { "wild", 0 }, { "swift", 0 }, { "homing", 
 end
 
 local part, parts = (arg[1] or "1/1"):match("^(%d+)/(%d+)$")
+local name = not part and arg[1]                     -- or only the tests with this text in their name
 local mine = {}
-for i, t in ipairs(tests) do if (i - part) % parts == 0 then mine[#mine + 1] = t end end
+for i, t in ipairs(tests) do if name and t[1]:find(name, 1, true) or not name and (i - part) % parts == 0 then mine[#mine + 1] = t end end
 tests = mine
 for _, t in ipairs(tests) do
   local ok, err = pcall(function() new_game(); t[2]() end)

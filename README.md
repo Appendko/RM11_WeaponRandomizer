@@ -57,27 +57,32 @@ Every roll has a trait. All but Normal change the shots. The trait is shown on t
 | Trait | Effect | Buster | Block | Acid | Chain | Thunder | Bounce | Torch | Pile | Tundra |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | Normal | The weapon as it is in the game | x | x | x | x | x | x | x | x | x |
-| Giant | Twice as big in every phase (also explosions and the Torch dive), hits a bigger area | x | x | x | x | x | x | x | | |
+| Giant | Twice as big in every phase (also explosions and the Torch dive), hits a bigger area | x | x | x | x | x | x | x | x | |
 | Wild | Each shot flies off at its own angle | x | x | x | x | | x | x | | |
-| Swift | 1.6 times as fast | x | x | x | x | x | x | x | | |
-| Homing | Turns toward the nearest enemy on the screen | x | x | x | x | | x | x | | |
+| Swift | 1.6 times as fast | x | x | x | x | x | x | x | x | |
+| Homing | Turns toward the nearest enemy on the screen | x | x | x | x | x | x | x | x | |
 | Heavy | Hits take double HP; the last hit has to be a normal one | x | x | x | x | x | x | x | x | x |
-| Rapid | No wait between shots; shots still on the screen never stop the next one | x | x | x | x | | x | x | | x |
-| Wave | Swings up and down | x | x | x | x | | x | x | | |
-| Boomerang | Comes back | x | x | x | | | x | x | | |
+| Rapid | No wait between shots; shots still on the screen never stop the next one | x | x | x | x | x | x | x | x | x |
+| Wave | Swings up and down | x | x | x | x | x | x | x | x | |
+| Boomerang | Comes back | x | x | x | | x | x | x | | |
 | Growing | Gets bigger as it flies, up to 3 times | x | x | x | x | x | x | x | | |
-| Triple | Three shots in a fan | x | | x | x | | x | x | | |
+| Triple | Three shots in a fan | x | | x | x | x | x | x | | |
 | Knockback | Throws enemies up and away, then they come down again; mid bosses only recoil a little, bosses are not moved | x | x | x | x | x | x | x | x | x |
-| Rocket | Flies out, almost stops in the air for a moment, then shoots off 2.5 times as fast | x | | x | x | x | x | x | | |
-| Mine | Slows down and drifts | x | x | x | | | x | x | | |
-| Meteor | Falls from the top of the screen onto the nearest enemy, through ceilings and platforms | x | | x | x | | x | | | |
-| Gemini | Two shots side by side | x | | x | x | | x | x | | |
-| Nova | Six shots: a fan over the upper half on the ground, all around in the air | x | | x | x | | | x | | |
+| Rocket | Flies out, almost stops in the air for a moment, then shoots off 2.5 times as fast | x | | x | x | x | x | x | x | |
+| Mine | Slows down and drifts | x | x | x | | x | x | x | | |
+| Meteor | Falls from the top of the screen onto the nearest enemy, through ceilings and platforms | x | | x | x | x | x | x | | |
+| Gemini | Two shots side by side | x | | x | x | x | x | x | | |
+| Nova | Six shots: a fan over the upper half on the ground, all around in the air | x | x | x | x | x | x | x | | |
 
 About 30% of all rolls are Normal. About 5% are **Legendary**: two traits at once, for example Nova + Wave. The overlay
 shows them with a gold star.
 
 On Acid Barrier the traits work on the shot, not on the barrier.
+
+On Pile Driver they work on the dash: with Wave, Homing, Swift and Rocket it is Mega Man himself who swings, climbs to the enemy or gets
+faster. Giant makes its explosion 4 times as big, and with Rapid he does not bounce back after a hit.
+
+On Scramble Thunder they work on the first flash. It flies, and the sparks start where it lands. Swift, Rocket and Mine work on the sparks.
 
 ### Seed
 

@@ -289,7 +289,13 @@ pile.rebound = { { 0x264D20, { 0x74, 0x40 } } }
 -- Scramble Thunder: a flash flies straight down (or up, when Mega Man aims up) and the sparks start where it lands. It starts right at the
 -- floor, so it would be gone before the script sees it. Without these two jumps it always starts over his head, like the one that goes up.
 local flash = { code = { { 0x26FF4A, { 0x75, 0x0A } }, { 0x2700C2, { 0x75, 0x08 } } }, on = false,
-                traits = { "homing", "wave", "boomerang", "meteor", "triple", "gemini", "nova" } }
+                traits = { "homing", "wave", "boomerang", "meteor", "triple", "gemini", "nova" },
+  gap = 100,                                               -- Gemini: game units to each side
+  -- He holds a pose for about half a second. The game takes no press until the picture of the pose allows it. With Rapid this jump is
+  -- out, but only during the pose: in a slide, for example, the game has to go on refusing.
+  press = { { 0x26C3B9, { 0x74, 0xD7 } } }, press_on = false, pose = 0x265670,
+  air = false,                                             -- was he in the air when the pose began? It holds him still there
+}
 
 local function resolve_gear_base()
   -- Address Gear Type:  byte,  ["game.exe"+00B87A58] → 4B8, 0: SpeedGear, 1:PowerGear, 2:DoubleGear, 3:Normal
@@ -954,6 +960,11 @@ function flash.tick()
   local on = false
   for _, id in ipairs(flash.traits) do on = on or trait and weapon == 4 and trait.has[id] or false end
   if on ~= flash.on then flash.on = on; no_jumps(flash.code, on) end
+  local q, base = resolve_player_base(), getAddress("game.exe")
+  local pose = q and weapon == 4 and base ~= 0 and readQword(q + 0x13E8) == base + flash.pose
+  if not pose then flash.air = os.clock() - ground.since <= 0.06 end
+  on = pose and trait and trait.has.rapid or false
+  if on ~= flash.press_on then flash.press_on = on; no_jumps(flash.press, on) end
 end
 local function rapid_tick()
   local q = resolve_player_base()
@@ -987,13 +998,16 @@ local function spread_volley(now)
       local length = math.sqrt(s.dx ^ 2 + s.dy ^ 2)
       if v.trait == "nova" then
         s.angle = math.rad(NOVA_ANGLE * n)
-        if now - ground.since > 0.06 and not s.has.meteor then s.angle = math.rad(NOVA_GROUND * n) * (s.dx < 0 and -1 or 1) end
+        if not (now - ground.since <= 0.06 or v.slot == 4 and flash.air or v.slot == 1) and not s.has.meteor then s.angle = math.rad(NOVA_GROUND * n) * (s.dx < 0 and -1 or 1) end
         turn(a, s.dx, s.dy, s.angle)
       elseif v.trait == "triple" then
         s.angle = math.rad(TRIPLE_ANGLE[v.slot]) * (n == 2 and -1 or n)
         turn(a, s.dx, s.dy, s.angle)
+      elseif v.trait == "gemini" and v.slot == 4 and s.dx == 0 then       -- a wall may be right beside him: they fly apart, then down
+        s.aside = s.x
+        poke(a, 0x1420, (2 * n - 1) * 0.7071); poke(a, 0x1424, s.dy * 0.7071)
       elseif v.trait == "gemini" and length > 0 then
-        local gap, nx, ny = (v.slot == 4 and 100 or 45) * (2 * n - 1), -s.dy / length, s.dx / length
+        local gap, nx, ny = 45 * (2 * n - 1), -s.dy / length, s.dx / length
         s.x, s.y = readFloat(a + 0x50) + gap * nx, readFloat(a + 0x54) + gap * ny
         poke(a, 0x50, s.x); poke(a, 0x54, s.y)
       end
@@ -1163,7 +1177,7 @@ function pile.target(x, y, way, enemies)                   -- Homing: the height
   local best, height = HOMING_RANGE, nil
   for _, e in ipairs(enemies) do
     local d = math.sqrt((e.x - x) ^ 2 + (e.y - y) ^ 2)
-    if d < best and (e.x - x) * way > 0 then best, height = d, e.y end
+    if d < best and (e.x - x) * way > 0 then best, height = d, e.y - 110 end      -- the pile is 110 over his feet
   end
   return height
 end
@@ -1284,9 +1298,14 @@ local function trait_tick()
         local q = resolve_player_base()
         if q then
           local home = { x = readFloat(q + 0x50), y = readFloat(q + 0x54) + 110 }   -- the height of the Buster
+          if slot == 4 and readFloat(a + 0x1420) * s.dx > 0 then home.y = home.y + 1e4 end      -- a flash turns over the top: below is the floor
           s.back = steer(a, { home }, seconds, BACK_TURN, 1e6) < 150                -- caught: flies on
           if s.back and slot == 4 then poke(a, 0x1420, 0); poke(a, 0x1424, -1) end          -- a flash lands there
         end
+      end
+      if s.aside and math.abs(readFloat(a + 0x50) - s.aside) >= flash.gap then
+        s.aside = nil
+        poke(a, 0x1420, 0); poke(a, 0x1424, s.dy)
       end
       if s.steer_until and now < s.steer_until then steer(a, near_enemies(), seconds) end
       if s.full and s.full > 0 then
@@ -1395,6 +1414,7 @@ timer_setEnabled(shop_timer, true)
     triple_remove()
     if big_bombs then big_bombs = false; no_jumps(BIG_BOMB_CODE, false); no_jumps(pile.rebound, false) end
     if flash.on then flash.on = false; no_jumps(flash.code, false) end
+    if flash.press_on then flash.press_on = false; no_jumps(flash.press, false) end
     lock_charge = false
     local player = resolve_player_base()
     if player then writeByte(player + 0x35AC, 0) end
