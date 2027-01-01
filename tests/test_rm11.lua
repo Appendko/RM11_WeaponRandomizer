@@ -569,6 +569,11 @@ test("Block Dropper Nova: the blocks start in the air, so they go all around als
   local n = {}; for _, a in ipairs(l) do local d = math.floor(angle(a) + 0.5) % 360; n[d] = (n[d] or 0) + 1 end
   for d = 30, 330, 60 do assert(n[d] == 4, d) end
 end)
+test("Block Dropper Nova: blocks far above the screen end soon, else the next press has to wait for them", function()
+  start(5); until_roll("nova", 1); run(0.2); local l = {}; for i = 1, 24 do l[i] = shot(0x68000000 + i * 0x10000, "uShellPlWe000", 0, -1, 0) end; list(13, l); run(0.05)
+  wr(l[1] + 0x54, "<f", 1700); wr(l[2] + 0x54, "<f", 900); run(0.05); assert(readFloat(l[1] + 0x1404) <= 1); near(readFloat(l[2] + 0x1404), 300)
+  list(13, {}); until_roll("normal", 1); local b = shot(S1, "uShellPlWe000", 0, -1, 0); list(13, { b }); run(0.05); wr(b + 0x54, "<f", 1700); run(0.05); near(readFloat(b + 0x1404), 300)
+end)
 test("Thunder Meteor: the flash falls onto the enemy; Torch Meteor: the fires fall straight down onto it", function()
   local f = thunder("meteor"); list(11, { enemy(E1, "uEm001", 800, 60, 9) }); list(13, { f }); run(0.03); local x, y = pos(f); near(x, 800, 1); near(y, 510, 1); near(angle(f), -90, 1)
   until_roll("meteor", 6); list(13, { shot(S4, "uShellPlWe006", 1, 0, 30) }); run(0.03); x, y = pos(S4); near(x, 800, 1); near(y, 510, 1)

@@ -1286,6 +1286,10 @@ local function trait_tick()
         end
         s.y = y
       end
+      if slot == 1 and s.has.nova and life > 1 then          -- blocks that fly up would live long after they left the screen: no new press
+        local q = resolve_player_base()
+        if q and readFloat(a + 0x54) - readFloat(q + 0x54) > 1500 then poke(a, 0x1404, 1) end
+      end
       if s.speed and s.speed > 0 then poke(a, 0x1430, s.speed) end   -- 0: the game speeds it up itself
       if s.has.giant then grow_hit_area(a, s, pile.giant(s.class)) end
       if s.has.heavy or s.has.knockback then hit_has, hit_until = s.has, now + 0.1 end
